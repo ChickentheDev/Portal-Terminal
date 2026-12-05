@@ -8,7 +8,8 @@
     "build": "node scripts/no-blur.mjs && tsc --noEmit -p . && vite build",
     "typecheck": "tsc --noEmit -p .",
     "preview": "vite preview",
-    "check:noblur": "node scripts/no-blur.mjs"
+    "check:noblur": "node scripts/no-blur.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -26,6 +27,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.6.3",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "^2.1.9"
   }
 }

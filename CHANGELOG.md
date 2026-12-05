@@ -8,6 +8,7 @@ now the default UI. Official perf numbers for this tree are in the follow-up com
 after a clean worktree rebuild (see `bench/results/`).
 
 ### Added
+- Vitest in `ui/` (`npm test`): Brad's glass unit tests ported to `ui/src/glass/__tests__/` (8 files, 69 tests). Blur-scan tests stay in the glass repo; the build still runs `no-blur.mjs`.
 - Glass 0.1.5 sync (Brad, Timmy-passed `e991481`): tint coverage now lives in one constant
   (`ui/src/glass/tint.ts`, `TINT_COVERAGE`) that the shader is generated from. No visual change from 0.1.4.
 - `chats_get` includes `pending: ChatEvent[]` (unresolved approval / diff cards) so
