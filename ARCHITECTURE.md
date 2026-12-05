@@ -241,9 +241,14 @@ today. They do not all need to be fixed in this milestone; this is the punch lis
   (or macOS entitlements / signing) yet. Roadmap packaging should add those.
 - **README / setup**: build instructions list Debian WebKitGTK apt packages. macOS needs Xcode
   Command Line Tools and uses WKWebView, not webkit2gtk.
-- **Data directory docs** talk about `~/.config/Portal Terminal/`. The code uses
-  `dirs::config_dir()`, which is correct on both: Linux `~/.config/Portal Terminal`, macOS
-  `~/Library/Application Support/Portal Terminal`. `$PORTAL_DATA_DIR` overrides either.
+- **Data directory.** Settings, session and chats use `dirs::config_dir()/Portal Terminal`
+  (Linux `~/.config/Portal Terminal/`, macOS `~/Library/Application Support/Portal Terminal/`).
+  `$PORTAL_DATA_DIR` overrides either. That folder is created only when those files are
+  written (`settings_set`, later session/chat persist). WebKitGTK localStorage (the `view`,
+  zoom, sidebar keys, etc.) lives under `~/.local/share/org.portalterminal.PortalTerminal/`
+  (verified on Linux, 2026-12-05). The macOS WebKit equivalent is expected at
+  `~/Library/WebKit/org.portalterminal.PortalTerminal/` (plus the usual Application Support /
+  Caches dirs for the bundle id); that path has not been verified on a Mac.
 - **Last-resort shell** is `/bin/bash` (exists on macOS as Bash 3.2). Fine as a fallback because
   `$SHELL` is normally `/bin/zsh` on macOS. The zsh integration (temp `ZDOTDIR`) is already
   implemented; it has been unit-tested, not yet run on a real Mac.

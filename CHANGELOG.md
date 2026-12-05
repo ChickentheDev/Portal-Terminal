@@ -1,5 +1,83 @@
 # Changelog
 
+## v0.4.0-dev1.2 — 2026-12-05
+
+Timmy's QA of 74bcf87 (conditional pass): renderer, safety filter, clipboard, signals,
+status bar, docs, and a clean re-bench. Brad's PortalShell and glass 0.1.2–0.1.4 are
+now the default UI. Official perf numbers for this tree are in the follow-up commit
+after a clean worktree rebuild (see `bench/results/`).
+
+### Added
+- `chats_get` includes `pending: ChatEvent[]` (unresolved approval / diff cards) so
+  reopening a chat restores them; the browser mock returns them.
+- Browser mock (`ui/src/api/mock.ts`): `chat_send` returns a plain `{onmessage}` object
+  (the real `Channel` throws outside Tauri) and emits events, including `context`, only
+  after `onmessage` can be attached; `git_status` reports three fake changes.
+- Adversarial safety vectors (`crates/portal-core/tests/golden/adversarial.txt`) as a
+  golden test, plus wrapper and perf tests in `tests/safety_golden.rs`.
+- `tauri-plugin-clipboard-manager` with a minimal capability
+  (`clipboard-manager:allow-read-text` / `allow-write-text`).
+- Brad's PortalShell + glass 0.1.2 mounted by default (`?ui=dev1` keeps Greg's App for
+  benches). Glass 0.1.3: `--on-accent` contrast, squircle click clipping, `forceSvg`,
+  pending cards on reopen. Glass 0.1.4: shared focus-ring layer (N-12) for search,
+  palette, composer, rename and terminal search.
+
+### Fixed
+- **M1:** With no hardware GL the xterm renderer is DOM, not canvas. WebGL is used only
+  when `hardwareGl` is true and the pane is visible (context budget 6). `PORTAL_RENDERER`
+  still overrides. Context loss falls back to DOM. `mirrorTo` returns null on DOM, so
+  there is no glass terminal texture on software GL.
+- **M2:** Power-rule wrappers (`bash -c "reboot"`, `sudo -u root reboot`, `env X=1 reboot`,
+  `{ reboot; }`, and the rest of Timmy's cases) are blocked again. `git clean --force`,
+  `kill -- -1` and `chmod 000 -R ~` are blocked. `| python3 -m json.tool`, `| perl -pe`
+  and `echo shred` are no longer false positives.
+- **M3:** Copy/paste goes through the clipboard plugin; `preventDefault` on Ctrl+Shift+V
+  so WebKit's native paste does not double it. Right-click paste and the first
+  Ctrl+Shift+C work in the `?ui=dev1` App under Xvfb (clipboard.py / clipboard2.py, all
+  cases). The default PortalShell failed those same Xvfb tests (pastes empty — likely
+  focus, Split view + composer); a real-desktop confirmation of PortalShell paste is
+  still needed.
+- **L5:** SIGTERM / SIGHUP / SIGINT to the main process call `kill_all` (SIGHUP to each
+  shell, 2 s SIGKILL backstop). Plain background jobs die with the shell. Jobs that
+  `trap "" HUP` can outlive the first hangup until the backstop. SIGKILL to the main
+  process cannot be caught, so those jobs can leak.
+- **L6:** The status bar shows the current tab's last command (per-tab blocks).
+- **L7:** Stale comment at `commands.rs:123` removed.
+- README / L3 / L4: data path (see below), Ctrl+\` toggles Chat ↔ Split, Ctrl+Shift+W
+  needs terminal focus.
+
+### Changed
+- `git_status` and `files_list` paths are relative to `cwd` with `/` separators on every
+  OS (documented in ARCHITECTURE.md §3 and the TS types).
+- Default UI is PortalShell. Default view is Split (chat above a terminal) when nothing
+  is stored; `PORTAL_START_VIEW` still wins on a fresh profile. PortalShell always
+  spawns a first (hidden, in Chat view) terminal tab, so "idle chat" memory is not
+  comparable to v0.3.9 or to `?ui=dev1` App, which opens no PTY until Ctrl+Shift+T.
+
+### Perf (corrects the dev1 entry)
+The 128.7 MB idle / 162 MB 4-tab PSS numbers in the dev1 entry were not reproducible
+with the app running alone. Timmy showed they were PSS sharing with another WebKit
+process on the box (a second WebKitGTK instance dropped the same process from ~170 MB
+PSS to ~123 MB). RSS matched. Honest standalone figures for 74bcf87, software GL,
+median of 5, app alone (Timmy's session):
+
+- Idle chat, no terminal: **172 PSS / 334 RSS** vs v0.3.9 271 / 605 (**−37% PSS**).
+- 4 terminals: **204 PSS / 387 RSS** vs 309 / 686 (**−34% PSS**). With
+  `PORTAL_RENDERER=dom`, 4-tab PSS was 194 MB.
+
+On software GL, 74bcf87's auto renderer picked canvas, which *regressed* flood and
+typing vs v0.3.9 (yes 200k 0.377 vs 0.208 s, seq 2M 1.985 vs 1.396 s, new tab 0.152
+vs 0.119 s, typing p95 9–12 vs 3–5 ms). Forcing DOM turned all of those into wins.
+dev1.2 defaults to DOM on software GL; the official same-session table is in
+`bench/results/` after the clean rebuild.
+
+### Not done (accepted or still open)
+- Single-instance lock and env token scrub were deliberately skipped (Sam's call).
+- Safety known gaps, same as v0.3.9: `truncate`, `mv ~/.ssh`, perl unlink, eval / base64.
+- `log::info!` still goes nowhere (no logger initialised).
+- macOS WebKit data path unverified.
+- Backtrack-limit fail-closed at around 10k separators (~20k fails closed in debug).
+
 ## v0.4.0-dev1.1 — 2026-12-05
 
 Follow-up on dev1 for Brad's integration and for macOS (now in scope alongside Linux; Windows is out).
@@ -65,9 +143,14 @@ First milestone of the Tauri 2 + Rust + React rewrite. Core terminal only; chat/
 - Ctrl+Shift+R reloads the UI (v0.3.9: Ctrl+R from the hidden View menu, which also stole bash's reverse search).
 - Data stays in `~/.config/Portal Terminal/` (same as v0.3.9, so settings carry over).
 
-### Perf (same box, Timmy's bench; details in bench/results/baseline-2026-12-05.md)
-- Idle PSS 273.5 → 128.7 MB; 4 terminals 310 → 162 MB; after a 2M-line flood 390 → 229 MB.
-- Launch → window 0.41 → 0.17 s; launch → first prompt 0.85 → 0.76 s.
-- Regression: Ctrl+Shift+T → prompt 0.119 → 0.177 s (to profile in dev2). Typing latency not measured yet.
+### Perf (corrected 2026-12-05; see bench/results/baseline-2026-12-05.md)
+The original 128.7 / 162 / 229 MB PSS figures were not reproducible with dev1 running
+alone — they were PSS sharing with another WebKit process. Honest standalone numbers
+(Timmy, software GL, median of 5, canvas auto-renderer): idle **172 / 334** PSS/RSS
+(v0.3.9 271 / 605, **−37% PSS**); 4 terminals **204 / 387** (v0.3.9 309 / 686, **−34% PSS**);
+after a 2M-line flood 276 PSS. Launch → window 0.41 → 0.16 s; launch → first prompt
+0.93 → 0.84 s. Canvas on software GL *regressed* new-tab (0.152 vs 0.119 s), typing p95
+(9–12 vs 3–5 ms), and flood-to-sentinel (yes 0.377 vs 0.208 s, seq 1.985 vs 1.396 s).
+With `PORTAL_RENDERER=dom` those were wins; dev1.2 makes DOM the software-GL default.
 
 Older history (v0.3.9 and earlier): [CHANGELOG-0.3.x.md](CHANGELOG-0.3.x.md).

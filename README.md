@@ -3,7 +3,7 @@
 A terminal with a local-AI (Ollama) agent. v0.3.9 was Electron; v0.4 is **Tauri 2 + Rust + React/TypeScript**,
 built to be much faster and smaller while keeping every v0.3.9 feature (tracked in [PARITY.md](PARITY.md)).
 
-Current milestone: **v0.4.0-dev1.1** (core terminal). See [CHANGELOG.md](CHANGELOG.md).
+Current milestone: **v0.4.0-dev1.2** (core terminal + PortalShell / glass 0.1.4). See [CHANGELOG.md](CHANGELOG.md).
 
 **Platforms:** Linux and macOS. Windows is out of scope.
 
@@ -11,7 +11,7 @@ Current milestone: **v0.4.0-dev1.1** (core terminal). See [CHANGELOG.md](CHANGEL
 - **Rust** (`crates/portal-core`): PTY sessions (portable-pty), OSC 133 shell integration for bash/zsh/fish,
   settings/session files, agent safety filter. Later: git2, notify, reqwest + tokio for Ollama.
 - **Tauri 2** (`src-tauri`): typed commands + binary channels, WebKitGTK on Linux, WKWebView on macOS.
-- **UI** (`ui/`): React 18, Vite 6, xterm.js 5.5 (WebGL/canvas/DOM renderers), Liquid Glass in WebGL2 (no CSS blur).
+- **UI** (`ui/`): React 18, Vite 6, xterm.js 5.5. Renderer policy: WebGL on hardware GL for visible panes (context budget 6); DOM when there is no hardware GL; canvas only if `PORTAL_RENDERER=canvas` forces it. Context loss falls back to DOM. Liquid Glass in WebGL2 (no CSS blur); on DOM there is no terminal mirror texture.
 - Design and the full command/event contract: [ARCHITECTURE.md](ARCHITECTURE.md). TS types: `ui/src/api/types.ts`.
 
 ## Build and run
@@ -42,19 +42,33 @@ Browser-only UI preview with a mock PTY: `npm --prefix ui run dev`, open http://
 Tests: `cargo test --workspace` (real PTYs, golden vectors), `npm --prefix ui run build` (no-blur check + typecheck + bundle).
 Perf: `bench/run-baseline.sh` (see [bench/README.md](bench/README.md)) — the harness is Linux/Xvfb/xdotool today.
 
-Data (same folder as v0.3.9: `settings.json`, `session.json`, `chats/`). Override with `PORTAL_DATA_DIR`.
-- Linux: `~/.config/Portal Terminal/`
-- macOS: `~/Library/Application Support/Portal Terminal/`
+Data. `PORTAL_DATA_DIR` overrides the settings/session/chats folder. That folder is created
+only when those files are written (`settings_set`; session/chats persist in later milestones).
+View, zoom and sidebar keys live in WebKit localStorage, which is a different path.
 
-## Shortcuts (dev1)
-Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+W close tab · Ctrl+` chat/terminal toggle ·
-Ctrl+Shift+C / Ctrl+Shift+V copy/paste · Ctrl+C copies when text is selected · right-click copy/paste ·
-Ctrl+= / Ctrl+- / Ctrl+0 zoom · Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
+- Linux settings/session/chats: `~/.config/Portal Terminal/` (same as v0.3.9, so a
+  `settings.json` from 0.3.9 is still read).
+- Linux WebKit data (verified 2026-12-05): `~/.local/share/org.portalterminal.PortalTerminal/`
+  (`localstorage/tauri_localhost_0.localstorage`, plus WebKit cache).
+- macOS settings/session/chats: `~/Library/Application Support/Portal Terminal/`
+  (`dirs::config_dir()`, not verified on a Mac in this tree).
+- macOS WebKit data (unverified): expected at `~/Library/WebKit/org.portalterminal.PortalTerminal/`,
+  with the usual Application Support / Caches dirs for the bundle id `org.portalterminal.PortalTerminal`.
+
+## Shortcuts (dev1.2)
+Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+W close tab (needs terminal focus) ·
+Ctrl+` toggles Chat ↔ Split (from Terminal view it jumps to Chat, same as v0.3.9) ·
+Ctrl+Shift+C / Ctrl+Shift+V copy/paste · Ctrl+C copies when text is selected (and does
+not send SIGINT) · right-click copy/paste · Ctrl+= / Ctrl+- / Ctrl+0 zoom ·
+Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
+
+Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?ui=dev1`
+to the page URL for Greg's App, which is what the benches use.
 
 ## Roadmap
 | Milestone | Scope |
 |---|---|
-| **dev1** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, perf baseline |
+| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass, safety filter, clipboard plugin, perf baseline |
 | dev2 | Terminal features: split panes, search, blocks rail, nano autocomplete, tab/session restore, settings UI, typing-latency probe |
 | dev3 | Project tools: git chip/diff/PR helpers (git2), file tree (notify), folder pickers |
 | dev4 | AI: Ollama chat streaming, agent tools + approvals + safety filter, model manager, fallback chain, slash commands, chats |
