@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { createTerminal, type OscEvent, type Settings, type TermSession } from '../api';
+import { createTerminal, readClipboardText, writeClipboardText, type OscEvent, type Settings, type TermSession } from '../api';
 import { createXterm, type RendererKind, type XtermBundle } from '../terminal/xterm';
 
 export interface BlockInfo { command: string; code: number | null; ms: number }
@@ -57,8 +57,11 @@ export function TerminalPane(p: Props) {
       }
     };
 
-    const copy = () => { const t = term.getSelection(); if (t) void navigator.clipboard?.writeText(t).catch(() => {}); };
-    const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) term.paste(t); } catch { /* clipboard plugin in dev2 */ } };
+    // Clipboard through the Tauri plugin (api/clipboard.ts): WebKitGTK's
+    // navigator.clipboard fails outside a user activation, which broke
+    // right-click paste and the first Ctrl+Shift+C (QA M3).
+    const copy = () => { const t = term.getSelection(); if (t) void writeClipboardText(t).catch(() => {}); };
+    const paste = () => { void readClipboardText().then((t) => { if (t) term.paste(t); }).catch(() => {}); };
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown') return true;
       const mod = e.ctrlKey || e.metaKey;
@@ -66,15 +69,20 @@ export function TerminalPane(p: Props) {
       if (mod && k === '`') { props.current.onShortcut(p.tabKey, 'toggleView'); return false; }
       if (mod && e.shiftKey && k === 't') { props.current.onShortcut(p.tabKey, 'newTab'); return false; }
       if (mod && e.shiftKey && k === 'w') { props.current.onShortcut(p.tabKey, 'closeTab'); return false; }
-      if (mod && e.shiftKey && k === 'c') { copy(); return false; }
-      if (mod && !e.shiftKey && k === 'c' && term.hasSelection()) { copy(); term.clearSelection(); return false; }
-      if (mod && e.shiftKey && k === 'v') { void paste(); return false; }
+      if (mod && e.shiftKey && k === 'c') { e.preventDefault(); copy(); return false; }
+      if (mod && !e.shiftKey && k === 'c' && term.hasSelection()) { e.preventDefault(); copy(); term.clearSelection(); return false; }
+      // preventDefault: otherwise WebKit's native paste also fires into xterm's
+      // textarea and the text is pasted twice.
+      if (mod && e.shiftKey && k === 'v') { e.preventDefault(); paste(); return false; }
       return true;
     });
-    el.addEventListener('contextmenu', (e) => {
+    const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
-      if (term.hasSelection()) { copy(); term.clearSelection(); } else void paste();
-    });
+      if (term.hasSelection()) { copy(); term.clearSelection(); } else paste();
+    };
+    // Removed in cleanup: StrictMode mounts twice on the same element, which
+    // would otherwise paste twice on right-click.
+    el.addEventListener('contextmenu', onContextMenu);
     term.onTitleChange((t) => props.current.onTitle(p.tabKey, (t || '').slice(0, 30)));
 
     // StrictMode-safe: dev double-mount runs mount -> cleanup -> mount
@@ -129,6 +137,7 @@ export function TerminalPane(p: Props) {
       window.clearTimeout(spawnTimer);
       cancelAnimationFrame(raf);
       ro.disconnect();
+      el.removeEventListener('contextmenu', onContextMenu);
       if (session) void session.kill();
       handle.current = { session: null, xterm: null };
       // xterm 5.5 Viewport queues setTimeout(0) syncScrollArea in open();

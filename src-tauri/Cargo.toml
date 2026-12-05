@@ -17,6 +17,10 @@ portal-core = { path = "../crates/portal-core" }
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
+tauri-plugin-clipboard-manager = "2"
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
 
 [features]
 # Serve the embedded ui/dist (the tauri CLI enables this for `tauri build`;

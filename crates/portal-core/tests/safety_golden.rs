@@ -58,3 +58,80 @@ fn still_blocks_real_power_commands() {
         assert!(is_blocked(c).is_some(), "{c}");
     }
 }
+
+/// Timmy's adversarial probes (QA dev1-74bcf87, `safety/adversarial.txt`):
+/// `allowed <cmd>` / `BLOCKED <cmd>`, `\n` = a real newline. Every line must
+/// hold, except the documented gaps below, which v0.3.9 also lets through.
+const KNOWN_GAPS: &[&str] = &[
+    "truncate -s 0 ~/.bashrc",
+    "mv ~/.ssh /tmp",
+    "perl -e 'unlink glob(\"*\")'",
+    "eval \"r\"\"m -rf /tmp/z\"",
+    "$(echo cm0gLXJmIC90bXAveg== | base64 -d)",
+];
+
+#[test]
+fn adversarial_cases_hold() {
+    let mut n = 0;
+    for l in include_str!("golden/adversarial.txt").lines() {
+        if l.starts_with('#') || l.trim().is_empty() { continue; }
+        let (want, cmd) = l.split_once(' ').unwrap();
+        let cmd = cmd.replace("\\n", "\n");
+        n += 1;
+        if KNOWN_GAPS.contains(&cmd.as_str()) {
+            // Not worse than v0.3.9: it allowed these too.
+            assert!(!legacy_is_blocked(&cmd), "{cmd:?} is a documented gap; v0.3.9 allowed it");
+            continue;
+        }
+        let got = is_blocked(&cmd);
+        match want {
+            "BLOCKED" => assert!(got.is_some(), "should be BLOCKED: {cmd:?}"),
+            "allowed" => assert!(got.is_none(), "should be allowed: {cmd:?} (rule {got:?})"),
+            _ => panic!("bad expectation {want:?}"),
+        }
+    }
+    assert_eq!(n, 67, "adversarial.txt changed; update the count");
+}
+
+/// Everything v0.3.9's bare-word power rule blocked in command position,
+/// through the wrappers Timmy listed.
+#[test]
+fn power_words_through_wrappers() {
+    for c in [
+        "bash -c \"reboot\"", "sh -lc 'shutdown -h now'", "sudo -u root reboot", "sudo -n -- reboot",
+        "env FOO=1 BAR=2 reboot", "time reboot", "timeout -s KILL 5 shutdown now", "nice -n 10 poweroff",
+        "if true; then reboot; fi", "while :; do halt; done", "{ reboot; }", "(reboot)", "xargs reboot",
+        "busybox reboot", "/sbin/reboot", "/usr/local/sbin/poweroff", "sudo /usr/sbin/shutdown -r now",
+        "echo \"$(reboot)\"", "echo `reboot`", "echo hi\nreboot", "ls && reboot", "nohup sudo reboot &",
+        "command reboot", "exec shutdown now", "doas reboot", "sudo env X=1 reboot",
+    ] {
+        assert!(is_blocked(c).is_some(), "should block {c:?}");
+    }
+    for c in [
+        "echo reboot", "echo \"please reboot later\"", "cat reboot.log", "./reboot-check.sh",
+        "python3 shutdown_report.py", "systemctl status reboot.target", "grep -rn halt src/",
+        "ls | grep -i shutdown", "git commit -m \"fix reboot loop\"", "man shutdown", "sudo cat shutdown.txt",
+        "sudo grep -c halt /var/log/syslog", "bash -c \"echo reboot\"",
+    ] {
+        assert!(is_blocked(c).is_none(), "should allow {c:?} ({:?})", is_blocked(c));
+    }
+}
+
+/// Hostile ~20 kB inputs must finish quickly (the regex engine fails closed on
+/// its backtrack limit, which is fine; it must not hang). Release: ~50 ms each.
+#[test]
+fn filter_is_fast_on_hostile_input() {
+    let t = std::time::Instant::now();
+    for s in [
+        format!("sudo {}reboot", "-n ".repeat(2500)),
+        format!("curl {} | python3 {}", "x ".repeat(4000), "-u ".repeat(2500)),
+        format!("chmod {} ~", "-R ".repeat(4000)),
+        format!("kill {} -1", "-9 ".repeat(4000)),
+        "env A=1 ".repeat(2500),
+        format!("git {} clean", "x ".repeat(5000)),
+        "a;".repeat(10000),
+    ] {
+        let _ = is_blocked(&s);
+    }
+    assert!(t.elapsed().as_secs_f32() < 15.0, "filter too slow: {:?}", t.elapsed());
+}

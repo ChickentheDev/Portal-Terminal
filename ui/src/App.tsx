@@ -27,9 +27,11 @@ export function App() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [renderer, setRenderer] = useState<RendererKind | null>(null);
-  const [lastBlock, setLastBlock] = useState<BlockInfo | null>(null);
+  // Last finished command per tab; the status bar shows the active tab's (QA L6).
+  const [blocks, setBlocks] = useState<Record<number, BlockInfo>>({});
   const seq = useRef(0);
   const panes = useRef(new Map<number, PaneHandle>());
+  const lastBlock: BlockInfo | null = active != null ? blocks[active] ?? null : null;
 
   useEffect(() => {
     Promise.all([getSettings().catch(() => DEFAULT_SETTINGS), getAppInfo().catch(() => null)]).then(([s, i]) => {
@@ -57,6 +59,7 @@ export function App() {
 
   const closeTab = useCallback((key: number) => {
     panes.current.delete(key);
+    setBlocks((b) => { if (!(key in b)) return b; const { [key]: _gone, ...rest } = b; return rest; });
     setTabs((t) => {
       const i = t.findIndex((x) => x.key === key);
       const rest = t.filter((x) => x.key !== key);
@@ -176,7 +179,7 @@ export function App() {
                 onReady={(k, h) => panes.current.set(k, h)}
                 onTitle={(k, title) => setTabs((ts) => ts.map((x) => (x.key === k ? { ...x, title: title || `Terminal ${k}` } : x)))}
                 onExit={(k, code) => { if (!code) closeTab(k); }}
-                onBlock={(_, b) => setLastBlock(b)}
+                onBlock={(k, b) => setBlocks((m) => ({ ...m, [k]: b }))}
                 onRenderer={setRenderer}
                 onShortcut={(k, a) => (a === 'newTab' ? newTab() : a === 'closeTab' ? closeTab(k) : setView((v) => (v === 'chat' ? 'split' : 'chat')))}
               />

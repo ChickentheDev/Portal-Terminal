@@ -1,11 +1,15 @@
-// xterm.js setup. Renderer policy (Greg, dev1):
-//   * WebGL (@xterm/addon-webgl) only on hardware GL, only while the pane is
-//     visible, and only within a page-wide budget of WebGL contexts (browsers
-//     cap live contexts, ~16 in Chromium, and the Liquid Glass layer needs its
-//     own). Hidden panes drop their context.
-//   * Canvas (@xterm/addon-canvas) when WebGL is unavailable, over budget,
-//     lost (onContextLoss), or the GL is a software rasterizer.
-//   * DOM (xterm's built-in) as the last resort.
+// xterm.js setup. Renderer policy (Greg, dev1.2, after Timmy's QA M1):
+//   * WebGL (@xterm/addon-webgl) only on hardware GL (app_info.hardwareGl), only
+//     while the pane is visible, and only within a page-wide budget of WebGL
+//     contexts (browsers cap live contexts, ~16 in Chromium, and the Liquid
+//     Glass layer needs its own). Hidden panes drop their context.
+//   * DOM (xterm's built-in renderer) in every other case: no hardware GL,
+//     budget exhausted, hidden pane, or a lost context. Measured on software GL
+//     (Timmy, bench/results/): the canvas addon was SLOWER than v0.3.9's DOM
+//     renderer (flood +42..81%, new tab +28%, typing p95 3x) and DOM beat it
+//     everywhere, so canvas is never picked automatically.
+//   * Canvas (@xterm/addon-canvas) only when forced: PORTAL_RENDERER=canvas /
+//     ?renderer=canvas (QA, comparisons).
 // Versions: @xterm/xterm 5.5.0, addon-webgl 0.18.0, addon-canvas 0.7.0,
 // addon-fit 0.10.0, addon-search 0.15.0.
 import { Terminal } from '@xterm/xterm';
@@ -24,7 +28,7 @@ export interface XtermBundle {
   search: SearchAddon;
   renderer: () => RendererKind;
   /**
-   * Visible panes may hold a WebGL context; hidden ones release it (canvas
+   * Visible panes may hold a WebGL context; hidden ones release it (DOM
    * renderer while hidden). Call on tab switch / split changes.
    */
   setVisible?: (visible: boolean) => void;
@@ -58,10 +62,10 @@ export const webglContextsInUse = () => liveWebgl;
 
 /**
  * Is WebGL backed by a software rasterizer (Mesa llvmpipe/softpipe,
- * SwiftShader)? There a WebGL xterm renderer is not faster than canvas but
+ * SwiftShader)? There a WebGL xterm renderer is not faster than DOM but
  * costs ~+100 MB PSS and ~+100 ms on the first tab (measured with Timmy's
  * bench on Xvfb; bench/results/baseline-2026-12-05.md), so auto mode picks
- * canvas. Probed once; the probe context is released right away.
+ * the DOM renderer. Probed once; the probe context is released right away.
  */
 let softwareGl: boolean | null = null;
 let glName = '';
@@ -106,7 +110,7 @@ export function createXterm(host: HTMLElement, o: XtermOptions): XtermBundle {
   let kind: RendererKind = 'dom';
   let webgl: WebglAddon | null = null;
   let canvas: CanvasAddon | null = null;
-  let webglBroken = false; // context lost once -> stay on canvas
+  let webglBroken = false; // context lost once -> stay on the DOM renderer
   let disposed = false;
   const set = (k: RendererKind) => { if (k !== kind) { kind = k; o.onRendererChange?.(k); } };
   const wantWebgl = () =>
@@ -119,18 +123,24 @@ export function createXterm(host: HTMLElement, o: XtermOptions): XtermBundle {
     try { w.dispose(); } catch { /* already gone */ }
   };
   const useCanvas = () => {
-    if (o.forceRenderer === 'dom') return set('dom');
     if (canvas) return set('canvas');
     try { canvas = new CanvasAddon(); term.loadAddon(canvas); set('canvas'); }
     catch { canvas = null; set('dom'); }
   };
   const dropCanvas = () => { if (canvas) { try { canvas.dispose(); } catch { /* */ } canvas = null; } };
+  // Everything that is not WebGL: DOM, unless canvas was explicitly forced.
+  const useFallback = () => {
+    if (o.forceRenderer === 'canvas') return useCanvas();
+    dropCanvas();
+    set('dom');
+  };
   const useWebgl = (): boolean => {
     if (webgl) return true;
     if (!wantWebgl() || liveWebgl >= WEBGL_TERMINAL_BUDGET) return false;
     try {
       const w = new WebglAddon();
-      w.onContextLoss(() => { webglBroken = true; dropWebgl(); if (!disposed) useCanvas(); });
+      // Lost context (GPU reset, too many contexts): stay on DOM for this pane.
+      w.onContextLoss(() => { webglBroken = true; dropWebgl(); if (!disposed) useFallback(); });
       dropCanvas();
       term.loadAddon(w);
       webgl = w; liveWebgl++;
@@ -140,12 +150,14 @@ export function createXterm(host: HTMLElement, o: XtermOptions): XtermBundle {
   };
 
   // Start visible (the caller hides it with setVisible(false) if needed).
-  if (!useWebgl()) useCanvas();
+  if (!useWebgl()) useFallback();
+  // `set('dom')` is a no-op for the default kind, so announce the initial renderer.
+  if (kind === 'dom') o.onRendererChange?.(kind);
 
   const setVisible = (visible: boolean) => {
     if (disposed) return;
-    if (visible) { if (!webgl && useWebgl()) return; if (!webgl && kind !== 'canvas') useCanvas(); }
-    else if (webgl) { dropWebgl(); useCanvas(); }
+    if (visible) { if (!webgl && useWebgl()) return; if (!webgl) useFallback(); }
+    else if (webgl) { dropWebgl(); useFallback(); }
   };
 
   let mirror: { target: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onCopied?: () => void } | null = null;

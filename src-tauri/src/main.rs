@@ -25,11 +25,36 @@ fn find_integration_dir(app: &tauri::App) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.join("bash.sh").is_file())
 }
 
+/// SIGTERM/SIGHUP/SIGINT sent to the app alone (logout, `kill`, Ctrl+C in the
+/// launching terminal) used to leave every shell and its background jobs
+/// running, because `RunEvent::Exit` never ran (Timmy's QA L5). Hang up all
+/// PTY sessions (bash forwards SIGHUP to its jobs), then exit through Tauri.
+/// SIGKILL cannot be caught; those shells still exit when their PTY closes.
+#[cfg(unix)]
+fn install_signal_handler(app: tauri::AppHandle, pty: Arc<PtyManager>) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    use signal_hook::iterator::Signals;
+    let Ok(mut signals) = Signals::new([SIGTERM, SIGHUP, SIGINT]) else { return };
+    std::thread::spawn(move || {
+        if signals.forever().next().is_some() {
+            pty.kill_all();
+            // Give the shells a moment to forward SIGHUP to their jobs.
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            app.exit(0);
+        }
+    });
+}
+
 fn main() {
     let pty = Arc::new(PtyManager::new());
     let pty_for_exit = pty.clone();
+    #[cfg(unix)]
+    let pty_for_signals = pty.clone();
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
+            #[cfg(unix)]
+            install_signal_handler(app.handle().clone(), pty_for_signals);
             let settings = portal_core::settings::Settings::load(&portal_core::paths::settings_file());
             let integration_dir = find_integration_dir(app);
             app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir });

@@ -67,7 +67,9 @@ UI: term.write(Uint8Array, () => term_ack(bytes))
   backpressure (renderer could fall seconds behind).
 - **Kill/reap**: `term_kill` = SIGHUP, then SIGKILL after 2 s if still alive; the child is waited
   on so there are no zombies. All sessions are killed on app exit **and on webview reload or
-  navigation** (`on_page_load` Started), which fixes v0.3.9's reload leak (B-01).
+  navigation** (`on_page_load` Started), which fixes v0.3.9's reload leak (B-01). SIGTERM / SIGHUP / SIGINT
+  sent to the app alone also hang up every session (bash forwards SIGHUP to its background jobs) and exit
+  through Tauri (`main.rs install_signal_handler`, QA L5). SIGKILL of the app cannot be caught.
 - **Env**: v0.3.9 scrub (npm_*, INIT_CWD, NODE, ELECTRON_*), TERM=xterm-256color, COLORTERM=truecolor,
   PORTAL_SHELL_INTEGRATION/PORTAL_INTEGRATION_DIR when integration is on.
 - **Shells**: requested shell if it exists, else settings.shell, else $SHELL, else `/bin/bash`.
@@ -158,10 +160,19 @@ Mapping from every v0.3.9 channel: PARITY.md "IPC map".
 
 Versions: @xterm/xterm 5.5.0, addon-webgl 0.18.0, addon-canvas 0.7.0, addon-fit 0.10.0, addon-search 0.15.0.
 
-- Renderer policy: WebGL only when `app_info.hardwareGl` (WebKitGTK masks the GL renderer string),
-  only for **visible** panes (`setVisible(false)` drops the context), within a page-wide budget of
-  **6** xterm contexts (browsers cap ~16; glass needs its own). `onContextLoss` -> dispose -> canvas.
-  Canvas otherwise, DOM last. `PORTAL_RENDERER` / `?renderer=` force one.
+- Renderer policy (dev1.2, Timmy's QA M1): WebGL only when `app_info.hardwareGl` (WebKitGTK masks the GL
+  renderer string), only for **visible** panes (`setVisible(false)` drops the context), within a page-wide
+  budget of **6** xterm contexts (browsers cap ~16; glass needs its own). **Everything else is the DOM
+  renderer**: no hardware GL, budget exhausted, hidden pane, or `onContextLoss` (WebGL -> DOM, not canvas).
+  The canvas addon is used only when forced: `PORTAL_RENDERER=canvas|dom|webgl` / `?renderer=` still override.
+  Why: on software GL the canvas renderer was slower than v0.3.9's DOM renderer (flood +42..81%, new tab +28%,
+  typing p95 ~3x); DOM beat v0.3.9 on all of them. Consequence for the glass: `mirrorTo()` returns `null` on
+  the DOM renderer, so there is no terminal texture behind overlays on software GL (glass `auto` is plain there anyway).
+- Clipboard (dev1.2, M3): `ui/src/api/clipboard.ts` wraps `tauri-plugin-clipboard-manager`
+  (`clipboard-manager:allow-read-text` + `allow-write-text` only; `navigator.clipboard` in the browser preview).
+  WebKitGTK's `navigator.clipboard` needs a user activation that a key handler or `contextmenu` event does not
+  provide. Ctrl+Shift+C/V call `preventDefault()` so WebKit's native paste does not double the text; the
+  `contextmenu` listener is removed on unmount (StrictMode mounts twice on the same element).
 - Glass hook: `XtermBundle.mirrorTo(canvas2d, onCopied?)` copies the xterm canvases into a 2D canvas
   **synchronously inside `term.onRender`** (the WebGL drawing buffer is valid only then, since
   `preserveDrawingBuffer` is false); returns a disposer, or `null` on the DOM renderer. `refresh()`
@@ -210,7 +221,14 @@ Versions: @xterm/xterm 5.5.0, addon-webgl 0.18.0, addon-canvas 0.7.0, addon-fit 
 Strict CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
 font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost`), no remote content, no secrets, capabilities
 limited to `core:default` for the main window, WebKit sandbox kept on. The agent safety filter is a blocklist
-(approval prompt is the real control).
+(approval prompt is the real control). Power words (`shutdown reboot halt poweroff`) are matched in command
+position, through wrappers (`sudo -u root`, `env X=1`, `timeout 5`, `xargs`, `busybox`, `time`, `nice`...), after
+`then`/`do`/`{`/`(`/`$(`, and inside `sh -c "..."`, so `cat shutdown.txt` and `echo reboot` pass while
+`bash -c "reboot"` does not. `curl | python3 -m json.tool` / `perl -pe` / `node -e` pass; an interpreter that
+reads its script from stdin (`| python3`, `| python3 -`, `| node`) does not. `tests/golden/adversarial.txt`
+(Timmy's QA probes) pins all of it; the five known gaps (truncate, `mv ~/.ssh`, perl unlink, `eval` string
+tricks, base64) stay open exactly as in v0.3.9. A command with ~10k separators hits the regex backtrack limit
+and fails closed.
 
 ## 8. Platforms and Linux-only paths
 

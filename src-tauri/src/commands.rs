@@ -120,7 +120,7 @@ pub fn ui_set_zoom(webview: tauri::Webview, factor: f64) -> Result<f64, String> 
     Ok(f)
 }
 
-/// v0.3.9 `settings:get` (read-only in dev1; `settings_set` lands in dev2).
+/// v0.3.9 `settings:get`.
 #[tauri::command]
 pub fn settings_get(state: State<'_, AppState>) -> portal_core::settings::Settings {
     state.settings.lock().unwrap().clone()
