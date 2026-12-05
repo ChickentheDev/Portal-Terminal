@@ -2,7 +2,7 @@ import React, { forwardRef, useCallback, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useGlassContext } from './GlassProvider';
 import { parseColor } from './spring';
-import { useSquircle } from './squircle';
+import { useFocusRing, useSquircle } from './squircle';
 import type { PanelConfig, PanelRec } from './store';
 
 export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'color'> {
@@ -38,12 +38,17 @@ export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
   shadow?: number;
   /** Hide the glass without unmounting. */
   hidden?: boolean;
+  /**
+   * G2 keyboard focus ring while a text field inside is focused (e.g. a composer around a <textarea>).
+   * Follows the panel's shape in WebGL and fallback mode, on the native and SVG paths (0.1.4).
+   */
+  focusRing?: boolean;
 }
 
 export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function GlassPanel(props, fwdRef) {
   const {
     as = 'div', radius = 16, tint = 'rgba(14,18,24,0.36)', strength = 1, bezel, chroma = 0.25, frost = 0.35,
-    merge = 0, group, layer = 0, order = 0, interactive = false, opacity = 1, specular = 0, shadow = 0.35, hidden = false,
+    merge = 0, group, layer = 0, order = 0, interactive = false, opacity = 1, specular = 0, shadow = 0.35, hidden = false, focusRing = false,
     className, style, children, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, ...rest
   } = props;
   const ctx = useGlassContext();
@@ -101,6 +106,7 @@ export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function Glas
     ...style,
   };
   // Fallback: G2 corners in the DOM (WebGL mode draws the G2 shape in the shader).
+  useFocusRing(elRef, { radius, enabled: focusRing });
   useSquircle(elRef, {
     radius, mode: 'paint', enabled: fallback,
     fill: (elStyle as any)['--pg-fb-tint'],

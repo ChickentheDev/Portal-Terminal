@@ -26,11 +26,19 @@ export function smoothUnion(a: number, b: number, k: number): number {
   return b * (1 - h) + a * h - k * h * (1 - h);
 }
 
+/**
+ * Tint coverage constants, shared by this file and the GLSL (shaders.ts interpolates them), so the
+ * TS mirror and the shader cannot drift (Timmy N-14). Glass tints cover `base`·alpha of the body;
+ * alpha above `rampStart` ramps to a solid fill (alpha 1 = exactly the tint colour).
+ */
+export const TINT_COVERAGE = { base: 0.6, rampStart: 0.75, fresnel: 0.5 } as const;
+
 /** How much of the tint colour covers the glass body (mirrors the shader; rim adds fresnel on top). */
-export function tintCoverage(alpha: number): number {
-  const t = Math.min(Math.max((alpha - 0.75) / 0.25, 0), 1);
-  const cov = 0.6 + 0.4 * t * t * (3 - 2 * t);
-  return Math.min(Math.max(alpha * cov, 0), 1);
+export function tintCoverage(alpha: number, fres = 0): number {
+  const { base, rampStart, fresnel } = TINT_COVERAGE;
+  const t = Math.min(Math.max((alpha - rampStart) / (1 - rampStart), 0), 1);
+  const cov = base + (1 - base) * t * t * (3 - 2 * t);
+  return Math.min(Math.max(alpha * (cov + fresnel * fres), 0), 1);
 }
 /** Lift the shader adds to every glass body (rc += 0.018 at rest). */
 export const GLASS_BODY_LIFT = 0.018;

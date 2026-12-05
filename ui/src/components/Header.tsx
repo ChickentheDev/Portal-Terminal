@@ -5,6 +5,7 @@ import { useUi } from './uiContext';
 import { LogoMark } from './Logo';
 import type { GitStatus } from '../api';
 import { corner } from './corners';
+import { FocusRing } from './FocusRing';
 
 export type View = 'chat' | 'split' | 'term';
 
@@ -33,8 +34,9 @@ export function Header(p: Props) {
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" /><path d="M6 3v10" /></svg>
       </button>
       <span className="pt-brand" title={`Portal Terminal${p.version ? ' v' + p.version : ''}`}><LogoMark size={20} /></span>
-      <input className="pt-title" value={p.title} onChange={(e) => p.setTitle(e.target.value)} spellCheck={false} aria-label="Chat title"
-        style={{ visibility: chatOnly ? 'visible' : 'hidden' }} />
+      <FocusRing r="sm" className="pt-title-wrap" style={{ visibility: chatOnly ? 'visible' : 'hidden' }}>
+        <input className="pt-title" value={p.title} onChange={(e) => p.setTitle(e.target.value)} spellCheck={false} aria-label="Chat title" />
+      </FocusRing>
       <div className="pt-spacer" data-tauri-drag-region />
       {chatOnly && (
         <>

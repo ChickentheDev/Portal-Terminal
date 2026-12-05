@@ -85,7 +85,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
             <div className="pt-palette-hint">↑↓ choose · Tab or Enter insert · Esc close</div>
           </GlassPanel>
         )}
-        <GlassPanel className="pt-composer" radius={corner('xl')} tint="rgba(255,255,255,0.05)" strength={0.9} bezel={12} order={2} shadow={0.25}>
+        <GlassPanel className="pt-composer" focusRing radius={corner('xl')} tint="rgba(255,255,255,0.05)" strength={0.9} bezel={12} order={2} shadow={0.25}>
           <textarea ref={(el) => { ta.current = el; if (typeof inputRef === 'function') inputRef(el); else if (inputRef) inputRef.current = el; }}
             rows={1} placeholder={p.working ? 'Working… press Stop to interrupt' : 'Ask for something to be done'} spellCheck value={p.draft}
             onChange={(e) => p.setDraft(e.target.value)}

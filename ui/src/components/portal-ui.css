@@ -241,7 +241,13 @@
 .pt-models-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--pt-fg2); }
 .pt-snippet { display: grid; grid-template-columns: 140px 1fr auto; gap: 6px; }
 .pt-modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; }
-.pt-composer textarea:focus-visible, .pt-title:focus-visible, .pt-palette-input:focus-visible, .pt-searchbar input:focus-visible { outline: none; }
+.pt-composer textarea:focus-visible, .pt-title:focus-visible, .pt-palette-input:focus-visible, .pt-searchbar input:focus-visible, .pt-search:focus-visible, .pt-item-edit:focus-visible { outline: none; }
+/* portal-glass 0.1.4 (N-12): text fields show the library's G2 focus ring on their wrapper (FocusRing.tsx, or
+   GlassPanel focusRing for the composer / terminal find bar); identical on native corner-shape and ?forceSvg. */
+.pt-focus-ring { display: block; }
+.pt-focus-ring > input { display: block; width: 100%; }
+.pt-title-wrap { display: flex; flex: 0 1 auto; min-width: 70px; max-width: 22%; }
+.pt-top .pt-title-wrap .pt-title { width: auto; min-width: 0; max-width: none; flex: 1 1 auto; } /* keeps the input's intrinsic width as the wrapper's basis */
 .pt-pick .pt-btn { white-space: nowrap; flex: none; }
 
 /* ---- logo + splash (black, white wordmark, subtle accent) ---- */
@@ -280,7 +286,7 @@
 .pt-item-menu button { text-align: left; padding: 6px 10px; background: none; border: 0; color: var(--pt-fg2); font-size: 13px; cursor: pointer; --pt-r: var(--radius-sm); }
 .pt-item-menu button:hover { background: rgba(255,255,255,.07); color: var(--pt-fg); }
 .pt-item-menu button.danger { color: var(--pt-bad); }
-.pt-item-edit { width: 100%; padding: 7px 10px; font-size: 13.5px; color: var(--pt-fg); background: var(--pt-field); border: 0; outline: 1px solid var(--pt-accent); --pt-r: var(--radius-sm); }
+.pt-item-edit { width: 100%; padding: 7px 10px; font-size: 13.5px; color: var(--pt-fg); background: var(--pt-field); border: 0; outline: none; box-shadow: inset 0 0 0 1px var(--pt-line); --pt-r: var(--radius-sm); } /* focus: FocusRing (the old 1px outline was clipped away by the squircle clip) */
 
 /* ---- CORNERS: the one place every rounded DOM element gets its shape ----------------
  * Elements only choose a token (--pt-r: var(--radius-xs|sm|md|lg|xl|2xl|3xl|pill)); tokens and

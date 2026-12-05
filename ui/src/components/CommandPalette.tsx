@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel, useSpring } from '../glass';
 import { useUi } from './uiContext';
 import { corner } from './corners';
+import { FocusRing } from './FocusRing';
 
 export interface PaletteCommand { label: string; keys?: string; keywords?: string; run: () => void; note?: string }
 
@@ -47,8 +48,10 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
           if (e.key === 'ArrowUp') { setSel((s) => Math.max(0, s - 1)); e.preventDefault(); }
           if (e.key === 'Enter' && list[sel]) { e.preventDefault(); run(list[sel]); }
         }}>
-        <input ref={inputRef} className="pt-palette-input" placeholder="Type a command…" value={query} spellCheck={false} autoComplete="off"
-          onChange={(e) => { setQuery(e.target.value); setSel(0); }} aria-label="Command" />
+        <FocusRing r="lg" className="pt-palette-input-wrap">
+          <input ref={inputRef} className="pt-palette-input" placeholder="Type a command…" value={query} spellCheck={false} autoComplete="off"
+            onChange={(e) => { setQuery(e.target.value); setSel(0); }} aria-label="Command" />
+        </FocusRing>
         <div className="pt-palette-list" role="listbox" ref={listRef}>
           {list.map((c, i) => (
             <div key={c.label} role="option" aria-selected={i === sel} className={`pt-palette-item ${i === sel ? 'sel' : ''}`}

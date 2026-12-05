@@ -139,7 +139,7 @@ function SearchBar({ handle, onClose }: { handle?: PaneHandle; onClose: () => vo
     if (dir > 0) s.findNext(text, { decorations: deco, incremental: false }); else s.findPrevious(text, { decorations: deco });
   };
   return (
-    <GlassPanel className="pt-searchbar" radius={corner('lg')} tint={ui.panelTint} strength={1} order={4} shadow={0.35} role="search">
+    <GlassPanel className="pt-searchbar" focusRing radius={corner('lg')} tint={ui.panelTint} strength={1} order={4} shadow={0.35} role="search">
       <input ref={input} value={q} placeholder="Find in terminal" spellCheck={false} aria-label="Find in terminal"
         onChange={(e) => { setQ(e.target.value); handle?.xterm?.search.findNext(e.target.value, { decorations: deco, incremental: true }); }}
         onKeyDown={(e) => {

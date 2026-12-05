@@ -3,7 +3,11 @@
 // signed-distance field (SDF) of the panel shapes and a texture of the scene
 // behind them.
 
+import { TINT_COVERAGE } from './sdf';
+
 export const MAX_PANELS = 32;
+/** A JS number as a GLSL float literal (always has a decimal point). */
+const glf = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
 /** Full-screen triangle; used by every pass. */
 export const FULLSCREEN_VS = /* glsl */ `#version 300 es
@@ -230,8 +234,8 @@ void main(){
   // Tint coverage (sdf.ts tintCoverage): 0.6·a for glass tints; tints with alpha above 0.75 ramp to a
   // solid fill, so alpha 1 is exactly the tint colour (0.1.3: an orange primary button is brand
   // orange, not 55% orange over black, and near-black on-accent text stays above 4.5:1).
-  float cov = mix(0.6, 1.0, smoothstep(0.75, 1.0, tint.a));
-  rc = mix(rc, tint.rgb, clamp(tint.a * (cov + 0.5 * fres), 0.0, 1.0));
+  float cov = mix(${glf(TINT_COVERAGE.base)}, 1.0, smoothstep(${glf(TINT_COVERAGE.rampStart)}, 1.0, tint.a));
+  rc = mix(rc, tint.rgb, clamp(tint.a * (cov + ${glf(TINT_COVERAGE.fresnel)} * fres), 0.0, 1.0));
   rc += vec3(0.018 + 0.035 * lift);
 
   // Edge definition (0.1.2): NO directional light, specular glint, rim flash or top gloss.

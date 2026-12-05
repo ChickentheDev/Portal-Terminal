@@ -1,7 +1,7 @@
 # ui/src/glass
 
-Verbatim copy of the canonical Liquid Glass library, `/workspace/portal-glass/src/glass` @ `06623bb`
-(0.1.3-proto: G2 squircle corners, solid backdrop, `onAccent` / `--pg-on-accent`, `squircle` prop + `?forceSvg`,
+Verbatim copy of the canonical Liquid Glass library, `/workspace/portal-glass/src/glass` @ `2b239bd`
+(0.1.4-proto: G2 squircle corners, solid backdrop, `onAccent` / `--pg-on-accent`, `squircle` prop + `?forceSvg`, G2 focus rings (`focusRing` / `useFocusRing`),
 `contrast.ts`). Do not edit here; fix upstream and re-sync (copy the directory, keep this README).
 
 Used by `ui/src/components/` (Brad's shell):

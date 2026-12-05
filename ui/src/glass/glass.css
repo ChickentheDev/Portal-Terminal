@@ -6,6 +6,8 @@
   --radius-xl: 16px; --radius-2xl: 18px; --radius-3xl: 20px; --radius-pill: 999px;
   /* text/icons on accent fills (set inline from the provider's onAccent; near-black, >= 4.5:1 on #FF7A1A) */
   --on-accent: var(--pg-on-accent, #0A0A0A);
+  /* keyboard focus ring for squircle hosts with focusRing (0.1.4) */
+  --pg-focus-ring: var(--pg-accent, #FF7A1A); --pg-focus-ring-width: 2px;
 }
 .pg-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; display: block; }
 .pg-canvas-base { z-index: 0; }
@@ -39,3 +41,15 @@
 .pg-sq-layer { position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; overflow: visible; }
 /* paint mode: the SVG draws the G2 fill and hairline; keep only the soft drop shadow on the box */
 .pg-fallback.pg-sq-painted { background: transparent; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+
+/* G2 focus ring (useFocusRing / focusRing): same look on the native and SVG paths, and on glass panels in
+   WebGL mode. Shown while the host is :focus-visible or a text field inside it is (text fields match
+   :focus-visible whenever focused); a focused button inside the host keeps only its own outline. */
+.pg-sq-ring { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; overflow: visible; }
+span.pg-sq-ring { right: 0; bottom: 0; box-shadow: inset 0 0 0 var(--pg-focus-ring-width) var(--pg-focus-ring); }
+svg.pg-sq-ring path { fill: none; stroke: var(--pg-focus-ring); stroke-width: var(--pg-focus-ring-width); }
+[data-pg-focus-ring]:has(:is(input, textarea, select, [contenteditable]):focus-visible) > .pg-sq-ring,
+[data-pg-focus-ring]:focus-visible > .pg-sq-ring { opacity: 1; }
+@supports not selector(:has(*)) {
+  [data-pg-focus-ring]:focus-within > .pg-sq-ring { opacity: 1; } /* older engines without :has() */
+}

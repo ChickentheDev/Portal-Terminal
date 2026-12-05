@@ -119,7 +119,7 @@ export function cornerParams(radius: number, smoothing: number, budget: number, 
   return { a, b, c, d, p, arc, R };
 }
 
-const f = (n: number) => (Math.abs(n) < 1e-9 ? '0' : +n.toFixed(3) + '');
+const f = (n: number) => (Math.abs(n) < 1e-9 ? "0" : +n.toFixed(4) + "");
 
 /**
  * SVG path for a w x h box with Figma-style smooth (G2) corners.
@@ -188,15 +188,18 @@ export function cornerShapeValue(s: number): string {
 /** Exponent CSS actually draws for cornerShapeValue(s). */
 const nativeExponent = (s: number) => (s <= 1e-3 ? 2 : supportsSuperellipse() ? squircleExponent(s) : 4);
 
-// One shared ResizeObserver for every squircle element.
-const sizeCallbacks = new WeakMap<Element, () => void>();
+// One shared ResizeObserver for every squircle element (shape and focus-ring callbacks per element).
+const sizeCallbacks = new WeakMap<Element, Set<() => void>>();
 let ro: ResizeObserver | null = null;
 function observeSize(el: Element, cb: () => void) {
-  sizeCallbacks.set(el, cb);
-  if (!ro && typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const e of es) sizeCallbacks.get(e.target)?.(); });
+  let set = sizeCallbacks.get(el);
+  if (!set) { set = new Set(); sizeCallbacks.set(el, set); }
+  set.add(cb);
+  if (!ro && typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const e of es) sizeCallbacks.get(e.target)?.forEach((f) => f()); });
   ro?.observe(el);
-  return () => { ro?.unobserve(el); sizeCallbacks.delete(el); };
+  return () => { set!.delete(cb); if (!set!.size) { ro?.unobserve(el); sizeCallbacks.delete(el); } };
 }
+const observeRing = observeSize;
 
 export interface SquircleOptions {
   /** Corner radius: px (circular-equivalent; smoothing extends the curve along the edge) or a token ('md', '--radius-md'). */
@@ -213,6 +216,71 @@ export interface SquircleOptions {
   highlight?: string;
   /** Turn it off without unmounting (e.g. glass draws the shape in WebGL mode). */
   enabled?: boolean;
+  /**
+   * Keyboard focus ring that follows the G2 shape, identical on the native and SVG paths (0.1.4, N-12).
+   * Shown while a descendant (or the element) matches :focus-visible; text inputs always do when
+   * focused. Colour/width: --pg-focus-ring / --pg-focus-ring-width (default accent, 2px).
+   */
+  focusRing?: boolean;
+}
+
+/** Ring stroke width the SVG path is inset by (CSS --pg-focus-ring-width defaults to the same). */
+export const FOCUS_RING_WIDTH = 2;
+
+/** Pure: the native corner geometry for a box (border-radius, corner-shape value, exponent). */
+export function nativeCorner(w: number, h: number, radius: number, smoothing: number): { br: number; shape: string; n: number } {
+  const s = effectiveSmoothing(radius, Math.min(w, h) / 2, smoothing);
+  return { br: Math.min(cornerShapeRadius(radius, s), Math.min(w, h) / 2), shape: cornerShapeValue(s), n: nativeExponent(s) };
+}
+
+/**
+ * A focus-ring layer that follows the element's G2 shape (0.1.4, N-12). Works the same whichever path
+ * draws the element (native corner-shape, SVG, or the WebGL shader for glass panels):
+ *   native -> <span class="pg-sq-ring"> with the same border-radius + corner-shape and an inset box-shadow
+ *   svg    -> <svg class="pg-sq-ring"> with a stroked squirclePath inset by half the ring width
+ * Visibility is pure CSS (glass.css): [data-pg-focus-ring]:has(:focus-visible) > .pg-sq-ring.
+ */
+export function useFocusRing(ref: React.RefObject<HTMLElement | null>, opts: { radius: number | string; smoothing?: number; enabled?: boolean }) {
+  const ctxSmoothing = useContext(CornerSmoothingContext);
+  const renderer = useContext(SquircleRendererContext);
+  const { radius: radiusOpt, smoothing = ctxSmoothing, enabled = true } = opts;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    const radius = resolveRadius(radiusOpt, el);
+    const impl = effectiveSquircle(renderer);
+    const prevPos = el.style.position;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.setAttribute('data-pg-focus-ring', impl);
+    let ring: HTMLElement | SVGSVGElement, path: SVGPathElement | null = null;
+    if (impl === 'native') {
+      ring = document.createElement('span');
+    } else {
+      ring = document.createElementNS(SVGNS, 'svg');
+      path = document.createElementNS(SVGNS, 'path');
+      ring.appendChild(path);
+    }
+    ring.setAttribute('class', 'pg-sq-ring');
+    ring.setAttribute('aria-hidden', 'true');
+    el.appendChild(ring);
+    const update = () => {
+      const w = el.offsetWidth, h = el.offsetHeight;
+      if (!w || !h) return;
+      if (impl === 'native') {
+        const c = nativeCorner(w, h, radius, smoothing);
+        (ring as HTMLElement).style.borderRadius = `${c.br}px`;
+        (ring as HTMLElement).style.setProperty('corner-shape', c.shape);
+      } else {
+        const i = FOCUS_RING_WIDTH / 2;
+        ring.setAttribute('width', String(w)); ring.setAttribute('height', String(h));
+        ring.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        path!.setAttribute('d', squirclePath(w - FOCUS_RING_WIDTH, h - FOCUS_RING_WIDTH, Math.max(0, radius - i), smoothing, i, i));
+      }
+    };
+    update();
+    const unobserve = observeRing(el, update);
+    return () => { unobserve(); ring.remove(); el.removeAttribute('data-pg-focus-ring'); el.style.position = prevPos; };
+  }, [ref, radiusOpt, smoothing, enabled, renderer]);
 }
 
 let gradId = 0;
@@ -231,7 +299,8 @@ function parseBorder(border?: string): { width: number; color: string } | null {
 export function useSquircle(ref: React.RefObject<HTMLElement | null>, opts: SquircleOptions) {
   const ctxSmoothing = useContext(CornerSmoothingContext);
   const renderer = useContext(SquircleRendererContext);
-  const { radius: radiusOpt, smoothing = ctxSmoothing, mode = 'clip', fill, border, highlight, enabled = true } = opts;
+  const { radius: radiusOpt, smoothing = ctxSmoothing, mode = 'clip', fill, border, highlight, enabled = true, focusRing = false } = opts;
+  useFocusRing(ref, { radius: radiusOpt, smoothing, enabled: enabled && focusRing });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !enabled) return;
@@ -244,11 +313,10 @@ export function useSquircle(ref: React.RefObject<HTMLElement | null>, opts: Squi
       const prev = { br: el.style.borderRadius, cs: el.style.getPropertyValue('corner-shape'), bg: el.style.background, sh: el.style.boxShadow, clip: el.style.clipPath };
       const computedShadow = getComputedStyle(el).boxShadow;
       const applyShape = (w: number, h: number) => {
-        const s = effectiveSmoothing(radius, Math.min(w, h) / 2, smoothing);
-        const br = Math.min(cornerShapeRadius(radius, s), Math.min(w, h) / 2);
-        el.style.borderRadius = `${br}px`;
-        el.style.setProperty('corner-shape', cornerShapeValue(s));
-        return { br, n: nativeExponent(s) };
+        const c = nativeCorner(w, h, radius, smoothing);
+        el.style.borderRadius = `${c.br}px`;
+        el.style.setProperty('corner-shape', c.shape);
+        return c;
       };
       applyShape(el.offsetWidth || 1e6, el.offsetHeight || 1e6);
       if (fill) el.style.background = fill;
@@ -332,15 +400,17 @@ export interface SquircleProps extends Omit<React.AllHTMLAttributes<HTMLElement>
   fill?: string;
   border?: string;
   highlight?: string;
+  /** G2 focus ring while a descendant is :focus-visible (wrap an <input> in <Squircle focusRing>). */
+  focusRing?: boolean;
 }
 
 /** Any element with G2 corners: <Squircle as="button" radius={10} border="1px rgba(255,255,255,.12)">. */
-export const Squircle = forwardRef<HTMLElement, SquircleProps>(function Squircle({ as = 'div', radius, smoothing, mode, fill, border, highlight, children, ...rest }, fwd) {
+export const Squircle = forwardRef<HTMLElement, SquircleProps>(function Squircle({ as = 'div', radius, smoothing, mode, fill, border, highlight, focusRing, children, ...rest }, fwd) {
   const ref = useRef<HTMLElement | null>(null);
   const setRef = useCallback((el: HTMLElement | null) => {
     ref.current = el;
     if (typeof fwd === 'function') fwd(el); else if (fwd) (fwd as React.MutableRefObject<HTMLElement | null>).current = el;
   }, [fwd]);
-  useSquircle(ref, { radius, smoothing, mode, fill, border, highlight });
+  useSquircle(ref, { radius, smoothing, mode, fill, border, highlight, focusRing });
   return React.createElement(as, { ...rest, ref: setRef }, children);
 });

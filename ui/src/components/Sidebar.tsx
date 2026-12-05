@@ -7,6 +7,7 @@ import { Seg } from './controls';
 import { useUi } from './uiContext';
 import type { ChatSummary, FileEntry, GitStatus } from '../api';
 import { corner } from './corners';
+import { FocusRing } from './FocusRing';
 
 interface Props {
   width: number;
@@ -44,8 +45,8 @@ function ChatRow({ c, active, onOpen, onDelete, onRename }: { c: ChatSummary; ac
   }, [menu]);
   if (edit !== null) {
     const done = (ok: boolean) => { if (ok && edit.trim() && edit.trim() !== c.title) onRename(edit.trim()); setEdit(null); };
-    return <input className="pt-item-edit" autoFocus value={edit} aria-label="Chat name" onChange={(e) => setEdit(e.target.value)} onBlur={() => done(true)}
-      onKeyDown={(e) => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); }} />;
+    return <FocusRing r="sm" className="pt-item-edit-wrap"><input className="pt-item-edit" autoFocus value={edit} aria-label="Chat name" onChange={(e) => setEdit(e.target.value)} onBlur={() => done(true)}
+      onKeyDown={(e) => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); }} /></FocusRing>;
   }
   return (
     <div ref={ref} className={`pt-item ${active ? 'active' : ''}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
@@ -114,7 +115,7 @@ export function Sidebar({ width, model, chats: allChats, loadDir, treeKey, git, 
       <div className="pt-side-top">
         <GlassPanel as="button" className="pt-btn-new" radius={corner('lg')} interactive order={2} tint={ui.solidTint} strength={0.6} bezel={8} shadow={0.25}
           onClick={onNewChat} title="New chat (Ctrl+N)">New chat</GlassPanel>
-        <input className="pt-search" type="search" placeholder="Search chats" spellCheck={false} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+        <FocusRing r="sm" className="pt-search-wrap"><input className="pt-search" type="search" placeholder="Search chats" spellCheck={false} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} /></FocusRing>
         <Seg group="side-seg" label="Sidebar" className="pt-seg-block" items={[{ v: 'chats', label: 'Chats', title: 'Past chats' }, { v: 'files', label: 'Files', title: 'Files in the working directory' }]}
           value={side} onChange={setSide} />
       </div>
