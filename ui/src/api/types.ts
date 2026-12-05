@@ -120,11 +120,19 @@ export interface Commands {
   // ---- planned (types + UI mocks only; Rust in dev3/dev4) ----
   chats_list: [Record<string, never>, ChatSummary[]];
   chats_create: [{ title?: string }, ChatSummary];
+  chats_get: [{ chatId: ChatId }, Chat];
+  chats_rename: [{ chatId: ChatId; title: string }, ChatSummary];
+  chats_delete: [{ chatId: ChatId }, boolean];
   /** IPC takes `onEvent: Channel<ChatEvent>`; the TS wrapper returns that channel. */
   chat_send: [{ chatId: ChatId; text: string; attachments?: ChatAttachment[]; onEvent: unknown }, void];
-  chat_stop: [{ chatId: ChatId }, void];
+  /** true if a running turn was stopped. */
+  chat_stop: [{ chatId: ChatId }, boolean];
   tool_decide: [ToolDecideArgs, void];
   git_status: [{ cwd: string }, GitStatus];
+  /** One directory level (lazy: expand a dir by calling again with its path). */
+  files_list: [{ cwd: string; path?: string }, FileEntry[]];
+  auto_get: [Record<string, never>, AutoSettings];
+  auto_set: [{ mode: AutoMode }, AutoSettings];
 }
 
 // ---------------------------------------------------------------------------
@@ -142,6 +150,12 @@ export interface ChatSummary {
   title: string;
   /** Epoch milliseconds. */
   updatedAt: number;
+}
+
+/** Full chat record returned by `chats_get`. */
+export interface Chat extends ChatSummary {
+  createdAt: number;
+  messages: ChatMessage[];
 }
 
 export interface ChatAttachment {
@@ -189,3 +203,17 @@ export interface GitStatus {
   dirty: number;
   files: GitFile[];
 }
+
+/** One entry from `files_list` (a single directory; not a recursive tree). */
+export interface FileEntry {
+  name: string;
+  /** Path relative to `cwd` (or absolute if the backend chooses). */
+  path: string;
+  kind: 'file' | 'dir';
+  size?: number;
+  ignored?: boolean;
+}
+
+/** Ask-first (default) vs auto-run. */
+export type AutoMode = 'ask' | 'auto';
+export interface AutoSettings { mode: AutoMode }

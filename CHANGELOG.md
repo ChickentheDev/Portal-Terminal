@@ -7,9 +7,14 @@ Follow-up on dev1 for Brad's integration and for macOS (now in scope alongside L
 ### Added
 - Sam's confirmed v0.3.9 app icon, regenerated with `npx tauri icon` (including `icon.icns` for macOS).
 - Planned dev3/dev4 TypeScript types and in-browser mocks (no Rust yet): `chats_list`, `chats_create`,
+  `chats_get({chatId})` → `{id, title, createdAt, updatedAt, messages}`, `chats_rename`, `chats_delete`,
   `chat_send({chatId, text, attachments?})` → `Channel<ChatEvent>` (`stream|message|approval|running|done|error|context|fallback`),
-  `chat_stop({chatId})`, `tool_decide({id, decision: 'approve'|'deny', remember?})`,
-  `git_status({cwd})` → `{branch, ahead, behind, dirty, files}`. See ARCHITECTURE.md §3 and `ui/src/api/types.ts`.
+  `chat_stop({chatId})` → `boolean`, `tool_decide({id, decision: 'approve'|'deny', remember?})`,
+  `git_status({cwd})` → `{branch, ahead, behind, dirty, files}`,
+  `files_list({cwd, path?})` → one directory level (lazy, expand on demand),
+  `auto_get` / `auto_set({mode: 'ask'|'auto'})` (browser mock persists in localStorage; default `ask`).
+  In `auto` mode, safety-filter hits still emit an `approval` ChatEvent — the UI must never auto-approve itself.
+  See ARCHITECTURE.md §3 and `ui/src/api/types.ts`.
 
 ### Fixed
 - StrictMode: xterm 5.5 dispose is deferred one tick so the Viewport `setTimeout(0)` from `open()`

@@ -3,7 +3,8 @@
 import { Channel } from './transport';
 import type { TermHandlers, TermSession } from './terminal';
 import type {
-  ChatAttachment, ChatEvent, ChatId, ChatSummary, GitStatus, TermCreateArgs, ToolDecideArgs,
+  AutoMode, AutoSettings, Chat, ChatAttachment, ChatEvent, ChatId, ChatMessage,
+  ChatSummary, FileEntry, GitStatus, TermCreateArgs, ToolDecideArgs,
 } from './types';
 
 let next = 1;
@@ -40,30 +41,68 @@ export function createMockSession(_args: TermCreateArgs, h: TermHandlers): TermS
   };
 }
 
-// ---- Planned chat / git mocks (browser preview; Rust lands in dev3/dev4) ----
+// ---- Planned chat / git / files / auto mocks (browser preview; Rust in dev3/dev4) ----
 
+interface StoredChat {
+  id: ChatId;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
 interface ChatStore {
-  chats: ChatSummary[];
+  chats: StoredChat[];
   seq: number;
   stops: Map<ChatId, () => void>;
   waiters: Map<string, (d: ToolDecideArgs) => void>;
 }
 const chats: ChatStore = { chats: [], seq: 1, stops: new Map(), waiters: new Map() };
 
+const summary = (c: StoredChat): ChatSummary => ({ id: c.id, title: c.title, updatedAt: c.updatedAt });
+const record = (c: StoredChat): Chat => ({
+  id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, messages: [...c.messages],
+});
+
 export function mockChatsList(): Promise<ChatSummary[]> {
-  return Promise.resolve([...chats.chats].sort((a, b) => b.updatedAt - a.updatedAt));
+  return Promise.resolve([...chats.chats].sort((a, b) => b.updatedAt - a.updatedAt).map(summary));
 }
 
 export function mockChatsCreate(title = 'New chat'): Promise<ChatSummary> {
-  const c: ChatSummary = { id: `chat-${chats.seq++}-${Date.now().toString(36)}`, title, updatedAt: Date.now() };
+  const now = Date.now();
+  const c: StoredChat = { id: `chat-${chats.seq++}-${now.toString(36)}`, title, createdAt: now, updatedAt: now, messages: [] };
   chats.chats.unshift(c);
-  return Promise.resolve(c);
+  return Promise.resolve(summary(c));
 }
 
-export function mockChatStop(chatId: ChatId): Promise<void> {
+export function mockChatsGet(chatId: ChatId): Promise<Chat> {
+  const c = chats.chats.find((x) => x.id === chatId);
+  return c ? Promise.resolve(record(c)) : Promise.reject(new Error(`unknown chat: ${chatId}`));
+}
+
+export function mockChatsRename(chatId: ChatId, title: string): Promise<ChatSummary> {
+  const c = chats.chats.find((x) => x.id === chatId);
+  if (!c) return Promise.reject(new Error(`unknown chat: ${chatId}`));
+  c.title = title;
+  c.updatedAt = Date.now();
+  return Promise.resolve(summary(c));
+}
+
+export function mockChatsDelete(chatId: ChatId): Promise<boolean> {
+  const i = chats.chats.findIndex((x) => x.id === chatId);
+  if (i < 0) return Promise.resolve(false);
   chats.stops.get(chatId)?.();
   chats.stops.delete(chatId);
-  return Promise.resolve();
+  chats.chats.splice(i, 1);
+  return Promise.resolve(true);
+}
+
+/** true if a running turn was stopped. */
+export function mockChatStop(chatId: ChatId): Promise<boolean> {
+  const stop = chats.stops.get(chatId);
+  if (!stop) return Promise.resolve(false);
+  stop();
+  chats.stops.delete(chatId);
+  return Promise.resolve(true);
 }
 
 export function mockToolDecide(args: ToolDecideArgs): Promise<void> {
@@ -82,17 +121,64 @@ export function mockChatSend(args: { chatId: ChatId; text: string; attachments?:
   let stopped = false;
   chats.stops.set(args.chatId, () => { stopped = true; });
   const chat = chats.chats.find((c) => c.id === args.chatId);
-  if (chat) chat.updatedAt = Date.now();
+  if (chat) {
+    chat.updatedAt = Date.now();
+    chat.messages.push({ role: 'user', text: args.text });
+  }
   const emit = (e: ChatEvent) => { if (!stopped) ch.onmessage?.(e); };
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   void (async () => {
     emit({ type: 'context', text: 'mock project context' });
     await wait(50);
+    if (stopped) return;
     const text = 'This is the mock agent; the real one arrives with dev4.';
     emit({ type: 'stream', delta: text });
-    emit({ type: 'message', message: { role: 'ai', text } });
+    const message: ChatMessage = { role: 'ai', text };
+    emit({ type: 'message', message });
+    if (chat && !stopped) { chat.messages.push(message); chat.updatedAt = Date.now(); }
     chats.stops.delete(args.chatId);
     emit({ type: 'done' });
   })();
   return ch;
+}
+
+// A tiny virtual tree so `files_list` can be expanded one level at a time.
+const MOCK_TREE: Record<string, FileEntry[]> = {
+  '': [
+    { name: 'README.md', path: 'README.md', kind: 'file', size: 128 },
+    { name: 'src', path: 'src', kind: 'dir' },
+    { name: 'node_modules', path: 'node_modules', kind: 'dir', ignored: true },
+  ],
+  'src': [
+    { name: 'main.rs', path: 'src/main.rs', kind: 'file', size: 2048 },
+    { name: 'api', path: 'src/api', kind: 'dir' },
+  ],
+  'src/api': [
+    { name: 'types.ts', path: 'src/api/types.ts', kind: 'file', size: 512 },
+  ],
+};
+
+export function mockFilesList(args: { cwd: string; path?: string }): Promise<FileEntry[]> {
+  const rel = (args.path ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const entries = MOCK_TREE[rel] ?? [];
+  return Promise.resolve(entries.map((e) => ({ ...e })));
+}
+
+const AUTO_KEY = 'portal.mock.auto';
+function readAuto(): AutoSettings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AUTO_KEY) || 'null');
+    if (raw && raw.mode === 'auto') return { mode: 'auto' };
+  } catch { /* ignore */ }
+  return { mode: 'ask' };
+}
+
+export function mockAutoGet(): Promise<AutoSettings> {
+  return Promise.resolve(readAuto());
+}
+
+export function mockAutoSet(mode: AutoMode): Promise<AutoSettings> {
+  const next: AutoSettings = { mode: mode === 'auto' ? 'auto' : 'ask' };
+  localStorage.setItem(AUTO_KEY, JSON.stringify(next));
+  return Promise.resolve(next);
 }

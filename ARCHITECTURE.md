@@ -108,7 +108,7 @@ nanoComplete, shellIntegration, projectContext, fallbackEnabled, fallback) plus 
 Unknown keys survive a round trip.
 
 Later milestones (names and TypeScript types are fixed now so Brad can mock them; Rust is not
-wired yet, mocks live in `ui/src/api/mock.ts`, wrappers in `ui/src/api/chats.ts`):
+wired yet, mocks live in `ui/src/api/mock.ts`, wrappers in `ui/src/api/chats.ts` and `ui/src/api/files.ts`):
 
 dev2: `session_get/session_set`, `defaults_get`; `term_search` stays in xterm.
 
@@ -118,7 +118,8 @@ dev3:
 |---|---|---|
 | `git_status` | `{cwd}` | `{branch, ahead, behind, dirty, files: [{path, status}]}` where `status` is `M`/`A`/`D`/`R`/`?` (`dirty` is the changed-file count) |
 | `git_diff` / `git_pr` | (still TBD) | |
-| `files_list` / `files_read` / `file_read_text` | | |
+| `files_list` | `{cwd, path?}` | one directory level: `FileEntry[]` = `[{name, path, kind: 'file' or 'dir', size?, ignored?}]`. Lazy: omit `path` (or pass `''`) for the root of `cwd`; expand a directory by calling again with that entry's `path`. |
+| `files_read` / `file_read_text` | (still TBD) | |
 | dialog pickers | | |
 
 dev4:
@@ -127,10 +128,14 @@ dev4:
 |---|---|---|
 | `chats_list` | - | `ChatSummary[]` (`{id, title, updatedAt}`) |
 | `chats_create` | `{title?}` | `ChatSummary` |
+| `chats_get` | `{chatId}` | `Chat` = `{id, title, createdAt, updatedAt, messages: ChatMessage[]}` |
+| `chats_rename` | `{chatId, title}` | `ChatSummary` |
+| `chats_delete` | `{chatId}` | `boolean` (false if the chat did not exist) |
 | `chat_send` | `{chatId, text, attachments?, onEvent: Channel<ChatEvent>}` | `void` (stream started). The TS wrapper `chatSend(...)` returns the `Channel<ChatEvent>`. |
-| `chat_stop` | `{chatId}` | `void` |
+| `chat_stop` | `{chatId}` | `boolean` (true if a running turn was stopped) |
 | `tool_decide` | `{id, decision: 'approve' or 'deny', remember?: boolean}` | `void` |
-| `auto_get` / `auto_set` | | |
+| `auto_get` | - | `{mode: 'ask' or 'auto'}` (default `ask`) |
+| `auto_set` | `{mode}` | `{mode}` (persisted; browser mock uses localStorage) |
 | `ollama_status` / `models` / `pull(Channel<PullProgress>)` / `delete` | | |
 | `models_agents` | | |
 
@@ -141,6 +146,11 @@ dev4:
 
 `ChatMessage` = `{role:'user'|'ai', text, ...}` or `{role:'cmd', command, code, ms, output?}`.
 `ChatAttachment` = `{name, mime?, data?}`.
+
+**Auto mode vs approvals:** `auto` means the agent may run ordinary tools without asking first.
+Anything the safety filter flags still emits an `approval` ChatEvent, in both `ask` and `auto`
+mode. The UI must never auto-approve that card itself; only an explicit `tool_decide` from the
+user (or a remembered allow already stored on the backend) may proceed.
 
 Mapping from every v0.3.9 channel: PARITY.md "IPC map".
 
