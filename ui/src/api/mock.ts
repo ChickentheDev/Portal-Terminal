@@ -1,10 +1,9 @@
 // Browser-only mock PTY: a tiny line-echo "shell" so the UI renders and
 // types without Tauri. Never used inside the app.
-import { Channel } from './transport';
 import type { TermHandlers, TermSession } from './terminal';
 import type {
   AutoMode, AutoSettings, Chat, ChatAttachment, ChatEvent, ChatId, ChatMessage,
-  ChatSummary, FileEntry, GitStatus, TermCreateArgs, ToolDecideArgs,
+  ChatSummary, DiffLine, FileEntry, GitStatus, TermCreateArgs, ToolDecideArgs,
 } from './types';
 
 let next = 1;
@@ -49,6 +48,8 @@ interface StoredChat {
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
+  /** Approval cards the running turn is waiting on (returned by chats_get). */
+  pending: ChatEvent[];
 }
 interface ChatStore {
   chats: StoredChat[];
@@ -60,7 +61,8 @@ const chats: ChatStore = { chats: [], seq: 1, stops: new Map(), waiters: new Map
 
 const summary = (c: StoredChat): ChatSummary => ({ id: c.id, title: c.title, updatedAt: c.updatedAt });
 const record = (c: StoredChat): Chat => ({
-  id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, messages: [...c.messages],
+  id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt,
+  messages: [...c.messages], pending: c.pending.map((e) => ({ ...e })),
 });
 
 export function mockChatsList(): Promise<ChatSummary[]> {
@@ -69,7 +71,7 @@ export function mockChatsList(): Promise<ChatSummary[]> {
 
 export function mockChatsCreate(title = 'New chat'): Promise<ChatSummary> {
   const now = Date.now();
-  const c: StoredChat = { id: `chat-${chats.seq++}-${now.toString(36)}`, title, createdAt: now, updatedAt: now, messages: [] };
+  const c: StoredChat = { id: `chat-${chats.seq++}-${now.toString(36)}`, title, createdAt: now, updatedAt: now, messages: [], pending: [] };
   chats.chats.unshift(c);
   return Promise.resolve(summary(c));
 }
@@ -111,31 +113,89 @@ export function mockToolDecide(args: ToolDecideArgs): Promise<void> {
   return Promise.resolve();
 }
 
+/** Fake working-tree changes; paths are relative to `cwd` with `/` and match `MOCK_TREE`. */
 export function mockGitStatus(_args: { cwd: string }): Promise<GitStatus> {
-  return Promise.resolve({ branch: 'main', ahead: 0, behind: 0, dirty: 0, files: [] });
+  const files: GitStatus['files'] = [
+    { path: 'README.md', status: 'M' },
+    { path: 'src/api/types.ts', status: 'M' },
+    { path: 'src/new-file.ts', status: '?' },
+  ];
+  return Promise.resolve({ branch: 'main', ahead: 1, behind: 0, dirty: files.length, files });
 }
 
-/** Returns a Channel and starts a short mock stream (context → stream → message → done). */
-export function mockChatSend(args: { chatId: ChatId; text: string; attachments?: ChatAttachment[] }): Channel<ChatEvent> {
-  const ch = new Channel<ChatEvent>();
+/**
+ * The browser mock of the `Channel<ChatEvent>` that `chat_send` returns.
+ * `@tauri-apps/api`'s `Channel` throws outside Tauri (it needs
+ * `transformCallback`), so this is a plain object with the same surface the UI
+ * uses: assign `onmessage`.
+ */
+export interface MockChatChannel { onmessage: (event: ChatEvent) => void }
+
+/**
+ * Starts a mock turn. Events are emitted on a later task, after the caller has
+ * had the chance to attach `onmessage`. The mock agent streams a reply; asks
+ * that mention run/build/test/ls/git raise a command approval, and
+ * edit/change/fix/write raise a diff approval. Both wait for `tool_decide`, and
+ * stay in `chats_get().pending` meanwhile.
+ */
+export function mockChatSend(args: { chatId: ChatId; text: string; attachments?: ChatAttachment[] }): MockChatChannel {
+  const ch: MockChatChannel = { onmessage: () => {} };
   let stopped = false;
-  chats.stops.set(args.chatId, () => { stopped = true; });
   const chat = chats.chats.find((c) => c.id === args.chatId);
+  const emit = (e: ChatEvent) => { if (!stopped) ch.onmessage(e); };
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const waiting: string[] = [];
+  chats.stops.set(args.chatId, () => {
+    stopped = true;
+    if (chat) chat.pending = [];
+    for (const id of waiting) chats.waiters.get(id)?.({ id, decision: 'deny' });
+  });
   if (chat) {
     chat.updatedAt = Date.now();
     chat.messages.push({ role: 'user', text: args.text });
   }
-  const emit = (e: ChatEvent) => { if (!stopped) ch.onmessage?.(e); };
-  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-  void (async () => {
-    emit({ type: 'context', text: 'mock project context' });
-    await wait(50);
-    if (stopped) return;
-    const text = 'This is the mock agent; the real one arrives with dev4.';
-    emit({ type: 'stream', delta: text });
+  const say = (text: string) => {
     const message: ChatMessage = { role: 'ai', text };
     emit({ type: 'message', message });
     if (chat && !stopped) { chat.messages.push(message); chat.updatedAt = Date.now(); }
+  };
+  const ask = async (event: Extract<ChatEvent, { type: 'approval' }>) => {
+    chat?.pending.push(event);
+    waiting.push(event.id);
+    emit(event);
+    const d = await new Promise<ToolDecideArgs>((res) => chats.waiters.set(event.id, res));
+    if (chat) chat.pending = chat.pending.filter((e) => !(e.type === 'approval' && e.id === event.id));
+    return d;
+  };
+  void (async () => {
+    await wait(0); // let the caller attach onmessage first
+    emit({ type: 'context', text: 'mock project context' });
+    await wait(50);
+    if (stopped) return;
+    const intro = 'This is the mock agent; the real one arrives with dev4.';
+    emit({ type: 'stream', delta: intro });
+    if (/\b(build|run|test|ls|git)\b/i.test(args.text)) {
+      const command = /git/i.test(args.text) ? 'git status --short' : 'cargo build --release';
+      const d = await ask({ type: 'approval', id: `tool-${chats.seq++}`, kind: 'command', command });
+      if (!stopped) {
+        if (d.decision === 'approve') {
+          emit({ type: 'running', command });
+          await wait(300);
+          emit({ type: 'running', command: null });
+          const message: ChatMessage = { role: 'cmd', command, code: 0, ms: 300, output: 'mock output' };
+          emit({ type: 'message', message });
+          chat?.messages.push(message);
+          say('Done. The command finished with exit code 0.');
+        } else say('Okay, I skipped that command.');
+      }
+    } else if (/\b(edit|change|fix|write)\b/i.test(args.text)) {
+      const lines: DiffLine[] = [
+        { t: '@', s: '@@ -1,2 +1,2 @@' }, { t: '-', s: 'const mode = "old";' },
+        { t: '+', s: 'const mode = "new";' }, { t: ' ', s: 'export default mode;' },
+      ];
+      const d = await ask({ type: 'approval', id: `tool-${chats.seq++}`, kind: 'edit', path: 'src/mode.ts', lines });
+      if (!stopped) say(d.decision === 'approve' ? 'Applied the change to src/mode.ts.' : 'Okay, I left src/mode.ts alone.');
+    } else say(intro);
     chats.stops.delete(args.chatId);
     emit({ type: 'done' });
   })();

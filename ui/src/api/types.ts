@@ -156,6 +156,12 @@ export interface ChatSummary {
 export interface Chat extends ChatSummary {
   createdAt: number;
   messages: ChatMessage[];
+  /**
+   * Unresolved approval cards (`ChatEvent` of type `approval`, in the order they
+   * were raised) so reopening a chat while a turn waits on the user restores
+   * them. Answer each with `tool_decide`. Empty when nothing is waiting.
+   */
+  pending: ChatEvent[];
 }
 
 export interface ChatAttachment {
@@ -194,6 +200,7 @@ export interface ToolDecideArgs {
 }
 
 export type GitFileStatus = 'M' | 'A' | 'D' | 'R' | '?';
+/** `path` is relative to the `cwd` passed to `git_status`, with `/` separators on every OS. */
 export interface GitFile { path: string; status: GitFileStatus }
 /** `dirty` is the number of changed files (`files.length`). */
 export interface GitStatus {
@@ -207,7 +214,11 @@ export interface GitStatus {
 /** One entry from `files_list` (a single directory; not a recursive tree). */
 export interface FileEntry {
   name: string;
-  /** Path relative to `cwd` (or absolute if the backend chooses). */
+  /**
+   * Path relative to the `cwd` passed to `files_list`, with `/` separators on
+   * every OS (the same form as `GitFile.path`, so the two can be matched).
+   * Pass it back as `path` to expand a directory.
+   */
   path: string;
   kind: 'file' | 'dir';
   size?: number;

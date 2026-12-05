@@ -118,9 +118,9 @@ dev3:
 
 | Command | Args | Returns |
 |---|---|---|
-| `git_status` | `{cwd}` | `{branch, ahead, behind, dirty, files: [{path, status}]}` where `status` is `M`/`A`/`D`/`R`/`?` (`dirty` is the changed-file count) |
+| `git_status` | `{cwd}` | `{branch, ahead, behind, dirty, files: [{path, status}]}` where `status` is `M`/`A`/`D`/`R`/`?` (`dirty` is the changed-file count). `path` is relative to `cwd`, `/` separators on every OS. |
 | `git_diff` / `git_pr` | (still TBD) | |
-| `files_list` | `{cwd, path?}` | one directory level: `FileEntry[]` = `[{name, path, kind: 'file' or 'dir', size?, ignored?}]`. Lazy: omit `path` (or pass `''`) for the root of `cwd`; expand a directory by calling again with that entry's `path`. |
+| `files_list` | `{cwd, path?}` | one directory level: `FileEntry[]` = `[{name, path, kind: 'file' or 'dir', size?, ignored?}]`. Lazy: omit `path` (or pass `''`) for the root of `cwd`; expand a directory by calling again with that entry's `path`. Entry `path`s are relative to `cwd` with `/` separators on every OS, the same form as `git_status` file paths, so the two can be matched (git badges, folder dots). |
 | `files_read` / `file_read_text` | (still TBD) | |
 | dialog pickers | | |
 
@@ -130,7 +130,7 @@ dev4:
 |---|---|---|
 | `chats_list` | - | `ChatSummary[]` (`{id, title, updatedAt}`) |
 | `chats_create` | `{title?}` | `ChatSummary` |
-| `chats_get` | `{chatId}` | `Chat` = `{id, title, createdAt, updatedAt, messages: ChatMessage[]}` |
+| `chats_get` | `{chatId}` | `Chat` = `{id, title, createdAt, updatedAt, messages: ChatMessage[], pending: ChatEvent[]}`. `pending` holds the unresolved `approval` events (command / edit / write cards) of a turn that is waiting on the user, so reopening the chat restores them; answer each with `tool_decide`. `[]` when nothing waits. |
 | `chats_rename` | `{chatId, title}` | `ChatSummary` |
 | `chats_delete` | `{chatId}` | `boolean` (false if the chat did not exist) |
 | `chat_send` | `{chatId, text, attachments?, onEvent: Channel<ChatEvent>}` | `void` (stream started). The TS wrapper `chatSend(...)` returns the `Channel<ChatEvent>`. |
@@ -148,6 +148,8 @@ dev4:
 
 `ChatMessage` = `{role:'user'|'ai', text, ...}` or `{role:'cmd', command, code, ms, output?}`.
 `ChatAttachment` = `{name, mime?, data?}`.
+
+Browser mock (`ui/src/api/mock.ts`, outside Tauri only): `chat_send` returns a plain `{onmessage}` object (the real `Channel` throws without Tauri) and emits its first event (`context`) on a later task, so a caller that assigns `onmessage` right after `chatSend()` sees every event; mentions of run/build/test/git or edit/fix raise an `approval` that stays in `chats_get().pending` until `tool_decide`; `git_status` reports three fake changes.
 
 **Auto mode vs approvals:** `auto` means the agent may run ordinary tools without asking first.
 Anything the safety filter flags still emits an `approval` ChatEvent, in both `ask` and `auto`

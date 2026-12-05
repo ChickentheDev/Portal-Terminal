@@ -27,7 +27,9 @@ export const chatsDelete = (args: { chatId: ChatId }): Promise<boolean> =>
 
 /** Starts a turn. Events arrive on the returned Channel (stream|message|approval|…). */
 export function chatSend(args: { chatId: ChatId; text: string; attachments?: ChatAttachment[] }): Channel<ChatEvent> {
-  if (!inTauri()) return mockChatSend(args);
+  // Outside Tauri `new Channel()` throws, so the browser mock hands back a plain
+  // `{ onmessage }` object; callers only assign `onmessage`.
+  if (!inTauri()) return mockChatSend(args) as unknown as Channel<ChatEvent>;
   const onEvent = new Channel<ChatEvent>();
   void invoke('chat_send', { ...args, onEvent }).catch((err: unknown) => {
     onEvent.onmessage?.({ type: 'error', message: String(err) });
