@@ -16,5 +16,6 @@ log.workspace = true
 tempfile = "3"
 dirs = "5"
 libc = "0.2"
+fancy-regex = "0.14"
 
 [dev-dependencies]

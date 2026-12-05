@@ -77,7 +77,11 @@ export function TerminalPane(p: Props) {
     });
     term.onTitleChange((t) => props.current.onTitle(p.tabKey, (t || '').slice(0, 30)));
 
-    createTerminal(
+    // StrictMode-safe: dev double-mount runs mount -> cleanup -> mount
+    // synchronously. Deferring the spawn by a macrotask means the first mount's
+    // cleanup cancels it before any PTY exists (no double spawn); a late reply
+    // after unmount is killed below (no leak).
+    const spawnTimer = window.setTimeout(() => createTerminal(
       { cols: term.cols, rows: term.rows, cwd: p.cwd ?? (p.settings.startDir || null) },
       {
         onData: (bytes) => {
@@ -103,8 +107,8 @@ export function TerminalPane(p: Props) {
       props.current.onReady(p.tabKey, handle.current);
       if (props.current.active) term.focus();
     }).catch((err) => {
-      term.write(`\r\n${String(err)}\r\n`);
-    });
+      if (!disposed) term.write(`\r\n${String(err)}\r\n`);
+    }), 0);
 
     let raf = 0;
     const ro = new ResizeObserver(() => {
@@ -115,17 +119,21 @@ export function TerminalPane(p: Props) {
 
     return () => {
       disposed = true;
+      window.clearTimeout(spawnTimer);
+      cancelAnimationFrame(raf);
       ro.disconnect();
       if (session) void session.kill();
-      term.dispose();
+      handle.current = { session: null, xterm: null };
+      if (x.dispose) x.dispose(); else term.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!p.active) return;
     const x = handle.current.xterm;
     if (!x) return;
+    x.setVisible?.(p.active); // only visible panes hold a WebGL context
+    if (!p.active) return;
     requestAnimationFrame(() => { try { x.fit.fit(); } catch { /* */ } x.term.focus(); });
   }, [p.active]);
 

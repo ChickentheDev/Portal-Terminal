@@ -53,6 +53,9 @@ export type TermDataFrame = ArrayBuffer;
 
 export interface Snippet { name: string; prompt: string }
 
+export type Layout = 'stacked' | 'side';
+export type GlassMode = 'auto' | 'on' | 'off';
+
 /** v0.3.9 settings.json (camelCase keys, unknown keys preserved by Rust). */
 export interface Settings {
   host: string;
@@ -76,6 +79,10 @@ export interface Settings {
   projectContext: boolean;
   fallbackEnabled: boolean;
   fallback: string[] | null;
+  /** v0.4: 'stacked' (v0.3.9, chat above terminal) | 'side' (side by side). */
+  layout: Layout;
+  /** v0.4: 'auto' (UI falls back to plain when perf is bad) | 'on' | 'off'. */
+  glass: GlassMode;
   [extra: string]: unknown;
 }
 
@@ -86,12 +93,20 @@ export interface AppInfo {
   dataDir: string;
   defaultShell: string;
   shellIntegrationDir: string | null;
+  /** From PORTAL_START_VIEW; used only when no view is persisted yet. */
+  startView: 'chat' | 'split' | 'term' | null;
+  /** From PORTAL_RENDERER: forces the xterm renderer (QA/bench). */
+  renderer: 'webgl' | 'canvas' | 'dom' | null;
+  /** false = software GL only (no GPU render node); xterm then skips WebGL. */
+  hardwareGl: boolean;
 }
 
 /** Command name -> [args, result]. One place to see the whole surface. */
 export interface Commands {
   app_info: [Record<string, never>, AppInfo];
   settings_get: [Record<string, never>, Settings];
+  /** Shallow patch -> normalized, saved settings. `null` resets a key. */
+  settings_set: [{ patch: Partial<Settings> }, Settings];
   term_create: [{ args: TermCreateArgs; onData: unknown; onEvent: unknown }, SpawnResult];
   term_write: [{ id: SessionId; data: string }, void];
   term_write_binary: [{ id: SessionId; data: number[] }, void];
@@ -99,4 +114,6 @@ export interface Commands {
   term_kill: [{ id: SessionId }, boolean];
   term_ack: [{ id: SessionId; bytes: number }, void];
   term_list: [Record<string, never>, SessionId[]];
+  /** Page zoom factor, clamped 0.25..5; returns the applied factor. */
+  ui_set_zoom: [{ factor: number }, number];
 }

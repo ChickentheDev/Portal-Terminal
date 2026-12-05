@@ -35,9 +35,25 @@ fn main() {
             app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir });
             Ok(())
         })
+        // A webview reload (or navigation) drops every JS Channel; the old PTYs
+        // would keep running with nobody reading them (v0.3.9 bug B-01). Kill and
+        // reap them when the main page starts loading. The restored UI spawns
+        // fresh sessions.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if let Some(state) = webview.try_state::<AppState>() {
+                    let n = state.pty.list().len();
+                    if n > 0 {
+                        log::info!("page load: killing {n} orphaned PTY session(s)");
+                        state.pty.kill_all();
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::settings_get,
+            commands::settings_set,
             commands::term_create,
             commands::term_write,
             commands::term_write_binary,
@@ -45,6 +61,7 @@ fn main() {
             commands::term_kill,
             commands::term_ack,
             commands::term_list,
+            commands::ui_set_zoom,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

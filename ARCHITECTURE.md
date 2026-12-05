@@ -1,0 +1,163 @@
+# Portal Terminal v0.4 architecture
+
+v0.3.9 was Electron + vanilla JS + a Python PTY bridge. v0.4 is **Tauri 2 (Rust) + React/TypeScript/Vite**.
+The UI holds no secrets and makes no network calls; everything privileged runs in Rust.
+
+## 1. Layout
+
+```
+Cargo.toml                 workspace: crates/portal-core, src-tauri (edition 2021, MSRV 1.85)
+crates/portal-core/        pure Rust, no GUI deps: unit + integration tests run headless
+  src/pty.rs               PtyManager: sessions, reader + coalescer threads, flow control, kill/reap
+  src/osc133.rs            streaming OSC 133 parser (A/B/C/D;code/E;cmd), byte offsets for splitting
+  src/shell_integration.rs bash --rcfile / zsh temp ZDOTDIR / fish --init-command (port of pty_bridge.py)
+  src/settings.rs          v0.3.9 settings.json schema + clamps, unknown keys kept, apply_patch, atomic save
+  src/session.rs           session.json parse/sanitize (tab restore, dev2 wiring)
+  src/safety.rs            run_command blocklist (fancy-regex), legacy + fixed lists (dev4 wiring)
+  src/paths.rs             data dir = $PORTAL_DATA_DIR or ~/.config/Portal Terminal (same as v0.3.9)
+  tests/                   pty_sessions.rs (real PTYs), safety_golden.rs (Timmy's vectors)
+  examples/pty_throughput.rs  headless throughput bench
+src-tauri/                 thin adapter: Tauri commands/channels -> portal-core
+  src/main.rs              AppState, plugins, page-load reaping, exit cleanup
+  src/commands.rs          every #[tauri::command]
+  tauri.conf.json          window, CSP, bundle (deb/rpm/AppImage), resources
+shell-integration/         bash-init.sh, bash.sh, zsh.sh, fish.fish (verbatim from v0.3.9), bundled as a resource
+ui/                        React 18 + Vite 6 + TS 5.6
+  src/api/                 THE contract: types.ts (TS mirror of Rust), terminal.ts, app.ts, transport.ts, mock.ts
+  src/terminal/            xterm factory (renderer policy, glass mirror hook), themes
+  src/components/          TerminalPane (Greg) + Brad's UI components
+  src/glass/               Liquid Glass (Brad, WebGL2)
+  scripts/no-blur.mjs      build fails on backdrop-filter / blur(
+bench/                     perf scripts + results (see bench/README.md)
+tools/gen_parity.py        regenerates PARITY.md
+```
+
+Planned Rust modules (milestone): `git.rs` with **git2** (dev3: status chip, diff, /pr helpers),
+`files.rs` + **notify** watcher (dev3: file tree), `ollama.rs` with **reqwest** streaming NDJSON on
+**tokio** (dev4: chat, pull progress, fallback chain, host normalization), `agent.rs` (dev4: tool loop,
+approvals, `safety.rs`), `chats.rs` (dev4). dev1 needs no async runtime of its own: PTY I/O is
+blocking threads (one reader + one coalescer per session), which is simpler and lower-latency
+than async for a PTY fd. tokio arrives with reqwest in dev4 (Tauri already embeds one).
+
+## 2. Terminal output path (the hot path)
+
+```
+shell -> PTY master -> reader thread (read 64 KiB) --sync_channel(64)--> coalescer thread
+      -> OSC 133 parse with offsets -> split frame at marker boundaries
+      -> Channel<InvokeResponseBody::Raw>  (bytes, arrives in JS as ArrayBuffer)
+      -> Channel<TermEvent> JSON            (osc markers, exit)
+UI: term.write(Uint8Array, () => term_ack(bytes))
+```
+
+- **Batching**: the coalescer flushes after **4 ms** or **256 KiB**, whichever first. Interactive
+  echo goes out in <= 4 ms; a flood becomes ~250 frames/s instead of thousands of IPC messages.
+- **Binary payloads**: raw channel bodies, no base64, no JSON, no UTF-8 decode in Rust (split
+  UTF-8 sequences are xterm's job, like v0.3.9 which sent Buffers).
+- **OSC ordering**: a frame is split at each OSC 133 marker so `osc` events arrive exactly between
+  the bytes before and after the marker (v0.3.9 only promised "after its chunk").
+- **Backpressure**: opt-in (`flowControl`, default on). The backend counts unacked bytes; above
+  **1 MiB** the coalescer stops sending, the reader blocks on the bounded channel, the PTY buffer
+  fills and the shell blocks on write: the kernel throttles `yes`, memory stays flat. The UI acks
+  in xterm's write callback (after parsing); below **256 KiB** sending resumes. v0.3.9 had no
+  backpressure (renderer could fall seconds behind).
+- **Kill/reap**: `term_kill` = SIGHUP, then SIGKILL after 2 s if still alive; the child is waited
+  on so there are no zombies. All sessions are killed on app exit **and on webview reload or
+  navigation** (`on_page_load` Started), which fixes v0.3.9's reload leak (B-01).
+- **Env**: v0.3.9 scrub (npm_*, INIT_CWD, NODE, ELECTRON_*), TERM=xterm-256color, COLORTERM=truecolor,
+  PORTAL_SHELL_INTEGRATION/PORTAL_INTEGRATION_DIR when integration is on.
+- **Shells**: requested shell if it exists, else settings.shell, else $SHELL, else /bin/sh. bash gets
+  `--rcfile bash-init.sh -i` (sources ~/.bashrc first), zsh a temp ZDOTDIR that symlinks the user's
+  dotfiles (deleted when the session ends), fish `--init-command`. Unknown shells run `-i` and the UI
+  falls back to the keystroke tracker (dev2).
+
+## 3. Typed command/event contract (dev1)
+
+TS types: `ui/src/api/types.ts` (the `Commands` map is the whole surface). Wrappers: `ui/src/api/terminal.ts`
+(`createTerminal(args, {onData, onEvent}) -> TermSession {id, shell, pid, integrated, write, writeBinary,
+resize, ack, kill}`, `listTerminals()`), `ui/src/api/app.ts` (`getSettings`, `setSettings`, `getAppInfo`,
+`setZoom`, `DEFAULT_SETTINGS`). Outside Tauri, `mock.ts` + localStorage settings make the UI run in a browser.
+
+| Command | Args | Returns | Replaces |
+|---|---|---|---|
+| `app_info` | - | `AppInfo {version, coreVersion, platform, dataDir, defaultShell, shellIntegrationDir, startView, renderer, hardwareGl}` | (new) |
+| `settings_get` | - | `Settings` | settings:get |
+| `settings_set` | `{patch: Partial<Settings>}` (null resets a key) | `Settings` (normalized, saved) | settings:set |
+| `term_create` | `{args: {cols, rows, cwd?, shell?, flowControl?}, onData: Channel<ArrayBuffer>, onEvent: Channel<TermEvent>}` | `SpawnResult {id, shell, pid, integrated}` | term:create |
+| `term_write` | `{id, data: string}` | `void` | term:write |
+| `term_write_binary` | `{id, data: number[]}` | `void` | (xterm onBinary) |
+| `term_resize` | `{id, cols, rows}` | `void` | term:resize |
+| `term_kill` | `{id}` | `boolean` | term:kill |
+| `term_ack` | `{id, bytes}` | `void` | (new, flow control) |
+| `term_list` | - | `SessionId[]` | (new) |
+| `ui_set_zoom` | `{factor}` (0.25..5) | applied factor | Electron View menu zoom |
+
+Events (per session channels, no global events in dev1):
+`onData`: `ArrayBuffer` frames. `onEvent`: `{type:'osc', event: {kind:'A'|'B'|'C'} | {kind:'D', code: number|null} | {kind:'E', command: string}}`
+or `{type:'exit', code: number|null}` (once, last).
+
+`Settings` = v0.3.9 keys (host, model, ctx, maxSteps, timeout, theme, accent, termFontFamily,
+chatFontFamily, chatFont, startDir, instructions, snippets, termFont, shell, autoOllama,
+nanoComplete, shellIntegration, projectContext, fallbackEnabled, fallback) plus v0.4
+**`layout: 'stacked' | 'side'`** (default stacked) and **`glass: 'auto' | 'on' | 'off'`** (default auto).
+Unknown keys survive a round trip.
+
+Later milestones (names fixed now so Brad can mock them): dev2 `session_get/session_set`,
+`defaults_get`, `term_search` stays in xterm; dev3 `git_status/git_diff/git_pr`, `files_list/files_read/
+file_read_text`, dialog pickers; dev4 `chats_*`, `chat_send` (returns a `Channel<ChatEvent>` stream:
+`stream|message|approval|running|done|error|context|fallback`), `chat_stop`, `tool_decide`,
+`auto_get/auto_set`, `ollama_status/models/pull(Channel<PullProgress>)/delete`, `models_agents`.
+Mapping from every v0.3.9 channel: PARITY.md "IPC map".
+
+## 4. UI terminal layer (ui/src/terminal/xterm.ts)
+
+Versions: @xterm/xterm 5.5.0, addon-webgl 0.18.0, addon-canvas 0.7.0, addon-fit 0.10.0, addon-search 0.15.0.
+
+- Renderer policy: WebGL only when `app_info.hardwareGl` (WebKitGTK masks the GL renderer string),
+  only for **visible** panes (`setVisible(false)` drops the context), within a page-wide budget of
+  **6** xterm contexts (browsers cap ~16; glass needs its own). `onContextLoss` -> dispose -> canvas.
+  Canvas otherwise, DOM last. `PORTAL_RENDERER` / `?renderer=` force one.
+- Glass hook: `XtermBundle.mirrorTo(canvas2d, onCopied?)` copies the xterm canvases into a 2D canvas
+  **synchronously inside `term.onRender`** (the WebGL drawing buffer is valid only then, since
+  `preserveDrawingBuffer` is false); returns a disposer, or `null` on the DOM renderer. `refresh()`
+  forces a repaint (and a copy). Copies happen only while a mirror is attached.
+- StrictMode: `TerminalPane` defers `term_create` by one macrotask, so the dev double mount
+  cancels the first spawn; a reply that lands after unmount is killed. `main.tsx` uses StrictMode.
+- Shortcuts in the capture phase (beat xterm like Electron's menu accelerators did): Ctrl+Shift+T,
+  Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (zoom level n, factor 1.2^n, persisted), Ctrl+Shift+R reload.
+  In-terminal (xterm key handler): Ctrl+`, Ctrl+Shift+W, Ctrl+Shift+C/V, Ctrl+C with selection, right-click.
+
+## 5. Liquid Glass plan (for Brad)
+
+- No `backdrop-filter`, no `filter: blur` anywhere: enforced by `ui/scripts/no-blur.mjs` in `npm run build`.
+- One WebGL2 canvas behind the UI renders the background scene; glass panels are rounded-rect SDFs
+  in a fragment shader: refraction offset by the SDF normal, a separable Gaussian/Kawase blur done in
+  shader passes over a downsampled (1/4) framebuffer, specular rim, tint from the theme. DOM panels
+  stay transparent on top with their positions sent as uniforms (ResizeObserver + rAF, no per-frame
+  layout reads).
+- Content behind glass (the terminal) comes from `mirrorTo()`, uploaded with `texSubImage2D` only on
+  dirty frames. Render on demand (dirty flag), not a constant 60 fps loop: idle CPU ~0.
+- `settings.glass`: `off` = no WebGL glass, flat CSS tints; `on` = always; `auto` = start on, drop
+  to `off` behavior for the session when frame time p95 > ~20 ms over a window, or when WebGL2 is
+  missing, the context is lost, or `prefers-reduced-motion`. Handle `webglcontextrestored`.
+- WebGL context budget: glass 1-2, xterm <= 6 (visible panes only).
+- Software GL (Xvfb, VMs, `hardwareGl: false`): `auto` should resolve to the flat fallback.
+
+## 6. WebKitGTK notes (Linux)
+
+- webkit2gtk-4.1 2.54 on the box. WebGL2 works under Xvfb with Mesa llvmpipe.
+- Under Xvfb: `WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=x11`; **never** `LIBGL_ALWAYS_SOFTWARE=1`
+  (blank window). Some NVIDIA + Wayland setups need `WEBKIT_DISABLE_DMABUF_RENDERER=1` too: candidate
+  for the launcher.
+- Masked GL renderer string ("Apple GPU"): detect GPU on the Rust side (`hardwareGl`).
+- Target `safari15` in Vite; avoid very new CSS (`color-mix()` needs WebKitGTK >= 2.38, fine on 4.1 distros).
+- localStorage is a new origin (tauri://localhost), so v0.3.9's Chromium localStorage (`view`, `termHeight`) is not migrated; defaults apply.
+- `navigator.clipboard.readText` may prompt or fail on WebKitGTK; dev2 adds the clipboard plugin if needed.
+- WebKit's own process tree (WebKitWebProcess, WebKitNetworkProcess) counts toward memory (the bench includes it).
+- A plain `cargo build` of src-tauri needs `--features custom-protocol` to embed ui/dist; without it the app loads the Vite dev URL.
+
+## 7. Security
+
+Strict CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost`), no remote content, no secrets, capabilities
+limited to `core:default` for the main window, WebKit sandbox kept on. The agent safety filter is a blocklist
+(approval prompt is the real control).

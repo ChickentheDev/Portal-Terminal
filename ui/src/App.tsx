@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, getAppInfo, getSettings, inTauri, type AppInfo, type Settings } from './api';
+import { DEFAULT_SETTINGS, getAppInfo, getSettings, inTauri, setZoom, type AppInfo, type Settings } from './api';
 import { TerminalPane, type BlockInfo, type PaneHandle } from './components/TerminalPane';
-import type { RendererKind } from './terminal/xterm';
+import { glRendererName, setHardwareGlHint, type RendererKind } from './terminal/xterm';
 
 type View = 'chat' | 'split' | 'term';
 interface Tab { key: number; title: string }
@@ -9,12 +9,21 @@ interface Tab { key: number; title: string }
 const params = new URLSearchParams(location.search);
 const forced = params.get('renderer');
 const FORCE_RENDERER: RendererKind | null = forced === 'dom' || forced === 'canvas' || forced === 'webgl' ? forced : null;
+const isView = (v: unknown): v is View => v === 'chat' || v === 'split' || v === 'term';
+const STORED_VIEW = localStorage.getItem('view');
+
+// Electron's View menu zoom: level steps of 0.5, factor = 1.2^level, -8..9.
+const ZOOM_MIN = -8, ZOOM_MAX = 9;
+const zoomFactor = (level: number) => Math.pow(1.2, level);
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
-  // v0.3.9 persisted the view in localStorage('view'); dev1 defaults to the terminal.
-  const [view, setView] = useState<View>(() => (localStorage.getItem('view') as View) || 'term');
+  // v0.3.9 persisted the view in localStorage('view'). With nothing stored,
+  // PORTAL_START_VIEW (app_info.startView) wins, else dev1 opens the terminal
+  // (v0.3.9 opened chat, which is a stub until dev4).
+  const [view, setView] = useState<View>(() => (isView(STORED_VIEW) ? STORED_VIEW : 'term'));
+  const zoom = useRef(Number(localStorage.getItem('zoomLevel')) || 0);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [renderer, setRenderer] = useState<RendererKind | null>(null);
@@ -24,10 +33,17 @@ export function App() {
 
   useEffect(() => {
     Promise.all([getSettings().catch(() => DEFAULT_SETTINGS), getAppInfo().catch(() => null)]).then(([s, i]) => {
+      const start: View = isView(STORED_VIEW) ? STORED_VIEW : (i?.startView ?? 'term');
+      setView(start);
+      if (i) setHardwareGlHint(i.hardwareGl);
       setSettings(s);
       setInfo(i);
       document.body.dataset.theme = s.theme;
+      if (zoom.current) void setZoom(zoomFactor(zoom.current));
+      // v0.3.9 opened no terminal at launch in chat view; same here.
+      if (start !== 'chat' && seq.current === 0) newTab();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => { localStorage.setItem('view', view); document.body.dataset.view = view; }, [view]);
@@ -49,8 +65,32 @@ export function App() {
     });
   }, []);
 
-  // First tab once settings are known (dev1: one working tab is the bar).
-  useEffect(() => { if (settings && seq.current === 0) newTab(); }, [settings, newTab]);
+  const applyZoom = useCallback((level: number) => {
+    zoom.current = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, level));
+    localStorage.setItem('zoomLevel', String(zoom.current));
+    void setZoom(zoomFactor(zoom.current)).catch(() => {});
+  }, []);
+
+  // App-wide shortcuts, capture phase so they win over xterm (Electron's menu
+  // accelerators did too): Ctrl+Shift+T new tab, Ctrl+= / Ctrl++ / Ctrl+- /
+  // Ctrl+0 zoom, Ctrl+Shift+R reload the UI (PTYs are reaped on reload).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+      const k = e.key.toLowerCase();
+      let hit = true;
+      if (e.shiftKey && k === 't') newTab();
+      else if (e.shiftKey && k === 'r') location.reload();
+      else if (k === '=' || k === '+' || e.code === 'NumpadAdd') applyZoom(zoom.current + 0.5);
+      else if ((k === '-' || k === '_' || e.code === 'NumpadSubtract') ) applyZoom(zoom.current - 0.5);
+      else if (k === '0' && !e.shiftKey) applyZoom(0);
+      else hit = false;
+      if (hit) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [newTab, applyZoom]);
 
   // Shortcuts while focus is outside the terminal (v0.3.9: Ctrl+` and Ctrl+Shift+T).
   useEffect(() => {
@@ -59,11 +99,10 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (mod && k === '`') { e.preventDefault(); setView((v) => (v === 'chat' ? 'split' : 'chat')); }
-      else if (mod && e.shiftKey && k === 't') { e.preventDefault(); newTab(); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [newTab]);
+  }, []);
 
   // Test hook for Timmy's harness (not UI surface).
   useEffect(() => {
@@ -81,6 +120,7 @@ export function App() {
         return out.join('\n').trimEnd();
       },
       newTab,
+      zoomLevel: () => zoom.current,
     };
   }, [tabs, active, renderer, lastBlock, newTab]);
 
@@ -88,7 +128,7 @@ export function App() {
   const activeSession = active != null ? panes.current.get(active)?.session : null;
 
   return (
-    <div className="app" data-view={view}>
+    <div className="app" data-view={view} data-layout={settings.layout === 'side' ? 'side' : 'stacked'}>
       <header className="top" data-tauri-drag-region>
         <div className="brand">Portal Terminal <span className="ver">v{info?.version ?? '0.4.0-dev1'}</span></div>
         <nav className="seg" role="tablist" aria-label="View">
@@ -132,7 +172,7 @@ export function App() {
                 tabKey={t.key}
                 active={t.key === active}
                 settings={settings}
-                forceRenderer={FORCE_RENDERER}
+                forceRenderer={FORCE_RENDERER ?? info?.renderer ?? null}
                 onReady={(k, h) => panes.current.set(k, h)}
                 onTitle={(k, title) => setTabs((ts) => ts.map((x) => (x.key === k ? { ...x, title: title || `Terminal ${k}` } : x)))}
                 onExit={(k, code) => { if (!code) closeTab(k); }}
@@ -149,7 +189,7 @@ export function App() {
       <footer className="status" aria-live="polite">
         <span>{inTauri() ? 'Rust PTY' : 'browser preview (mock PTY)'}</span>
         {activeSession && <span>session {activeSession.id} · {activeSession.shell}{activeSession.integrated ? ' · OSC 133' : ''}</span>}
-        {renderer && <span>renderer: {renderer}</span>}
+        {renderer && <span title={glRendererName()}>renderer: {renderer}{glRendererName() ? ` (${glRendererName().slice(0, 40)}${info && !info.hardwareGl ? ', software GL' : ''})` : (info && !info.hardwareGl ? ' (software GL)' : '')}</span>}
         {lastBlock && (
           <span className={lastBlock.code ? 'bad' : 'ok'}>
             last: <code>{lastBlock.command || '(command)'}</code> → {lastBlock.code ?? '?'} in {lastBlock.ms} ms

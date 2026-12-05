@@ -17,6 +17,7 @@
 pub mod osc133;
 pub mod paths;
 pub mod pty;
+pub mod safety;
 pub mod session;
 pub mod settings;
 pub mod shell_integration;

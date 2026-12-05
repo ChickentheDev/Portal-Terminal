@@ -9,6 +9,8 @@ use std::path::Path;
 pub const DEFAULT_INSTRUCTIONS: &str = include_str!("default_instructions.txt");
 pub const DEFAULT_HOST: &str = "http://127.0.0.1:11434";
 pub const DEFAULT_MODEL: &str = "hermes3:8b";
+pub const LAYOUTS: &[&str] = &["stacked", "side"];
+pub const GLASS_MODES: &[&str] = &["auto", "on", "off"];
 pub const THEMES: &[&str] = &["dark", "light", "warp-dark", "dracula", "nord", "solarized-dark", "one-dark"];
 pub const FONT_FAMILIES: &[&str] = &["system", "jetbrains", "fira", "plex"];
 
@@ -39,6 +41,13 @@ pub struct Settings {
     pub project_context: bool,
     pub fallback_enabled: bool,
     pub fallback: Option<Vec<String>>,
+    /// v0.4: chat/terminal arrangement, `stacked` (v0.3.9: chat above the
+    /// terminal dock) or `side` (side by side). Pending Sam's call; one value
+    /// drives the whole app shell.
+    pub layout: String,
+    /// v0.4 Liquid Glass: `auto` (UI drops to the plain renderer when frame
+    /// times are bad), `on`, `off` (no glass at all).
+    pub glass: String,
     /// Keys this version doesn't know (kept on save).
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -68,6 +77,8 @@ impl Default for Settings {
             project_context: true,
             fallback_enabled: true,
             fallback: None,
+            layout: "stacked".into(),
+            glass: "auto".into(),
             extra: Map::new(),
         }
     }
@@ -94,6 +105,8 @@ impl Settings {
         if self.term_font <= 0 { self.term_font = 13; }
         self.term_font = self.term_font.clamp(9, 28);
         if !THEMES.contains(&self.theme.as_str()) { self.theme = "dark".into(); }
+        if !LAYOUTS.contains(&self.layout.as_str()) { self.layout = "stacked".into(); }
+        if !GLASS_MODES.contains(&self.glass.as_str()) { self.glass = "auto".into(); }
         if !is_hex_color(&self.accent) { self.accent.clear(); }
         if !FONT_FAMILIES.contains(&self.term_font_family.as_str()) { self.term_font_family = "system".into(); }
         if !FONT_FAMILIES.contains(&self.chat_font_family.as_str()) { self.chat_font_family = "system".into(); }
@@ -112,6 +125,26 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// v0.3.9 `settings:set`: shallow-merge a JSON patch over the current
+    /// settings, then normalize. Keys of the wrong type are an error (v0.3.9
+    /// coerced with Number(); the typed UI never sends those). Unknown keys are
+    /// kept in `extra`. A JSON `null` for a key resets it to its default.
+    pub fn apply_patch(&self, patch: &Value) -> Result<Settings, String> {
+        let obj = patch.as_object().ok_or("settings patch must be an object")?;
+        let mut cur = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        let defaults = serde_json::to_value(Settings::default()).map_err(|e| e.to_string())?;
+        let map = cur.as_object_mut().expect("settings serialize to an object");
+        for (k, v) in obj {
+            match (v, defaults.get(k)) {
+                // `fallback` is legitimately nullable
+                (Value::Null, Some(d)) if k != "fallback" => { map.insert(k.clone(), d.clone()); }
+                _ => { map.insert(k.clone(), v.clone()); }
+            }
+        }
+        let next: Settings = serde_json::from_value(cur).map_err(|e| format!("invalid settings: {e}"))?;
+        Ok(next.normalized())
+    }
+
     /// Save pretty-printed (v0.3.9 used JSON.stringify(settings, null, 2)), atomically.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
@@ -124,6 +157,30 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patch_merges_normalizes_and_keeps_layout() {
+        let s = Settings::default();
+        assert_eq!(s.layout, "stacked");
+        let n = s.apply_patch(&serde_json::json!({"layout": "side", "termFont": 99, "myKey": 1})).unwrap();
+        assert_eq!(n.layout, "side");
+        assert_eq!(n.term_font, 28);
+        assert_eq!(n.extra.get("myKey"), Some(&serde_json::json!(1)));
+        let n2 = n.apply_patch(&serde_json::json!({"layout": "diagonal"})).unwrap();
+        assert_eq!(n2.layout, "stacked");
+        let n3 = n.apply_patch(&serde_json::json!({"layout": null})).unwrap();
+        assert_eq!(n3.layout, "stacked");
+        assert_eq!(s.glass, "auto");
+        assert_eq!(s.apply_patch(&serde_json::json!({"glass": "off"})).unwrap().glass, "off");
+        assert_eq!(s.apply_patch(&serde_json::json!({"glass": "max"})).unwrap().glass, "auto");
+        assert!(n.apply_patch(&serde_json::json!({"termFont": "big"})).is_err());
+        assert!(n.apply_patch(&serde_json::json!([1])).is_err());
+        // round trip through disk keeps it
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        n.save(&p).unwrap();
+        assert_eq!(Settings::load(&p).layout, "side");
+    }
 
     #[test]
     fn defaults_match_v039() {

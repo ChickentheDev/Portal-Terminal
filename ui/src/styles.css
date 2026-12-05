@@ -29,6 +29,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .app[data-view="chat"] .termpanel { display: none; }
 .app[data-view="term"] .chatpane { display: none; }
 .app[data-view="term"] .termpanel { flex: 1; height: auto; border-top: 0; }
+/* settings.layout = 'side': chat left, terminal right (Sam to pick; 'stacked' is v0.3.9). */
+.app[data-layout="side"] .work { flex-direction: row; }
+.app[data-layout="side"] .termpanel { height: auto; width: var(--term-w, 50%); border-top: 0; border-left: 1px solid var(--line); transition: width .22s var(--ease); }
+.app[data-layout="side"][data-view="term"] .termpanel { width: auto; border-left: 0; }
 .term-head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px; border-bottom: 1px solid var(--line); }
 .term-tabs, .term-actions { display: flex; align-items: center; gap: 4px; overflow: hidden; }
 .ttab { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; color: var(--fg2); cursor: pointer; max-width: 200px; transition: background .15s var(--ease); }

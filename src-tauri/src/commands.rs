@@ -57,6 +57,15 @@ pub struct AppInfo {
     pub data_dir: String,
     pub default_shell: String,
     pub shell_integration_dir: Option<String>,
+    /// `PORTAL_START_VIEW` (chat|split|term) when set; the UI uses it only when
+    /// no view is persisted yet. Lets QA start like v0.3.9 (chat view, no tab).
+    pub start_view: Option<String>,
+    /// `PORTAL_RENDERER` (webgl|canvas|dom) forces the xterm renderer (QA/bench).
+    pub renderer: Option<String>,
+    /// false when GL can only be software (no /dev/dri render node, or
+    /// LIBGL_ALWAYS_SOFTWARE). WebKitGTK masks the WebGL renderer string
+    /// ("Apple GPU"), so the UI cannot detect llvmpipe itself.
+    pub hardware_gl: bool,
 }
 
 #[tauri::command]
@@ -69,7 +78,46 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
         data_dir: portal_core::paths::data_dir().to_string_lossy().into_owned(),
         default_shell: portal_core::pty::resolve_shell(None, Some(&s.shell)),
         shell_integration_dir: state.integration_dir.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        start_view: std::env::var("PORTAL_START_VIEW")
+            .ok()
+            .filter(|v| matches!(v.as_str(), "chat" | "split" | "term")),
+        renderer: std::env::var("PORTAL_RENDERER")
+            .ok()
+            .filter(|v| matches!(v.as_str(), "webgl" | "canvas" | "dom")),
+        hardware_gl: hardware_gl(),
     }
+}
+
+fn hardware_gl() -> bool {
+    if std::env::var("LIBGL_ALWAYS_SOFTWARE").map(|v| v != "0").unwrap_or(false) {
+        return false;
+    }
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    std::fs::read_dir("/dev/dri")
+        .map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")))
+        .unwrap_or(false)
+}
+
+/// v0.3.9 `settings:set`: shallow patch, normalized (clamps), saved atomically
+/// to settings.json, returns the full new settings. Unknown keys are kept.
+#[tauri::command]
+pub fn settings_set(state: State<'_, AppState>, patch: serde_json::Value) -> Result<portal_core::settings::Settings, String> {
+    let mut cur = state.settings.lock().unwrap();
+    let next = cur.apply_patch(&patch)?;
+    next.save(&portal_core::paths::settings_file()).map_err(|e| format!("could not save settings: {e}"))?;
+    *cur = next.clone();
+    Ok(next)
+}
+
+/// Page zoom (Ctrl+= / Ctrl+- / Ctrl+0). Electron gave v0.3.9 this for free via
+/// its View menu; here the UI drives it. Clamped to Chromium's 25%..500%.
+#[tauri::command]
+pub fn ui_set_zoom(webview: tauri::Webview, factor: f64) -> Result<f64, String> {
+    let f = if factor.is_finite() { factor.clamp(0.25, 5.0) } else { 1.0 };
+    webview.set_zoom(f).map_err(|e| e.to_string())?;
+    Ok(f)
 }
 
 /// v0.3.9 `settings:get` (read-only in dev1; `settings_set` lands in dev2).
