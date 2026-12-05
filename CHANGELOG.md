@@ -17,14 +17,39 @@ after a clean worktree rebuild (see `bench/results/`).
   golden test, plus wrapper and perf tests in `tests/safety_golden.rs`.
 - `tauri-plugin-clipboard-manager` with a minimal capability
   (`clipboard-manager:allow-read-text` / `allow-write-text`).
-- Brad's PortalShell mounted by default (`?ui=dev1` keeps Greg's App for benches),
-  with a **glass 0.1.2–0.1.4 sync** (`ui/src/glass/` is a verbatim copy of portal-glass).
-- Glass 0.1.3: `--on-accent` text and icons on orange fills (near-black `#0A0A0A` on brand
-  orange, **7:1+**; white was 2.6:1 and failed WCAG AA), squircle click clipping, `forceSvg`,
-  pending cards on reopen.
-- **Glass 0.1.4 sync:** shared `FocusRing` layer (`useFocusRing` / `focusRing` on `GlassPanel`)
-  on sidebar search, chat rename, chat title, command palette, composer, and terminal
-  search (N-12 / WCAG 2.4.7).
+- Brad's PortalShell is the default UI (`?ui=dev1` keeps Greg's App for benches).
+- **Liquid Glass sync, portal-glass 0.1.2 → 0.1.4** (`ui/src/glass/` is a verbatim copy of portal-glass
+  `2b239bd`, 0.1.4-proto). Still no CSS blur anywhere: no `backdrop-filter`, `filter: blur`, drop-shadow filter or
+  SVG blur. The build's `no-blur` check passes.
+  - **G2 squircle corners (0.1.2–0.1.3).** Every panel, button, field, chip and menu has curvature-continuous
+    corners instead of circular ones. The same shape is used in all three places:
+    - the WebGL2 shader: a superellipse SDF with `n = 2 + 2.5·s`, default smoothing 0.6;
+    - native CSS `corner-shape: superellipse(...)` where the engine supports it;
+    - an SVG path (`clip-path: path()`) everywhere else.
+    Pills (Send, chips) are true stadiums on every path. Radius tokens: `--radius-xs … --radius-pill`.
+  - **Solid black background, no glint (0.1.2).**
+    - The backdrop is solid `#000`, with no glow, gradient or aurora (aurora is opt-in only).
+    - The shader and fallback no longer draw a specular highlight, sheen, caustic, directional inner shadow or
+      top gloss. Edges read through refraction, a uniform faint edge darkening and a thin neutral hairline.
+    - Orange `#FF7A1A` is only for accents: the active tab, cursor, focus rings, primary buttons and selection.
+  - **On-accent contrast (0.1.3).**
+    - Text and icons on orange fills (New chat, Send, Run) use `--on-accent`, near-black `#0A0A0A` on brand
+      orange. That measures 7.75:1 in WebGL and 6.96:1 in the fallback; white was 2.6:1 and failed WCAG AA.
+    - Solid tints (alpha above 0.75) now draw as the exact tint colour in WebGL, so primary buttons are brand
+      orange rather than brown.
+  - **Click targets match the shape (0.1.3).** Chrome/WebKit paint `corner-shape` but hit-test the box. Each
+    squircle now also gets a matching `clip-path` (an even-odd clip on glass fallback panels, so the drop shadow
+    survives), so clicks in a corner outside the curve no longer reach the element.
+  - **Keyboard focus rings (0.1.4, WCAG 2.4.7).**
+    - A 2px accent ring follows the G2 shape on the native `corner-shape` path and the SVG path alike.
+    - It appears when a text field inside the host is `:focus-visible`, and has `pointer-events: none`.
+    - Hosts: sidebar search, chat rename, chat title, command palette, composer and terminal search.
+    - The composer and terminal search use `focusRing` on `GlassPanel`.
+    - Inputs are clipped to their shape, so an outline can't show. The other fields are wrapped in the new
+      `ui/src/components/FocusRing.tsx`, which applies `useFocusRing` with the field's own radius token.
+  - **`?forceSvg` test hook (0.1.3).** `?forceSvg` (or `?squircle=svg`, or `squircle="svg"` on the provider)
+    forces the SVG squircle path in engines that support `corner-shape`, so both paths can be checked in one
+    browser. `data-squircle` on `.pg-root` and on each host shows the path in use.
 
 ### Fixed
 - **M1:** With no hardware GL the xterm renderer is DOM, not canvas. WebGL is used only
@@ -51,6 +76,9 @@ after a clean worktree rebuild (see `bench/results/`).
   needs terminal focus.
 
 ### Changed
+- Text-field focus no longer uses each input's own outline, which the squircle clip hid. Rings come from the
+  shared glass layer (`FocusRing.tsx` / `GlassPanel focusRing`). Settings form inputs keep their 1px border-colour
+  change on focus.
 - `git_status` and `files_list` paths are relative to `cwd` with `/` separators on every
   OS (documented in ARCHITECTURE.md §3 and the TS types).
 - Default UI is PortalShell. Default view is Split (chat above a terminal) when nothing

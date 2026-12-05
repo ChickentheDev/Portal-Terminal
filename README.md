@@ -65,15 +65,22 @@ Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
 Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?ui=dev1`
 to the page URL for Greg's App, which is what the benches use.
 
-**Glass 0.1.4 sync** (`ui/src/glass/`, verbatim from portal-glass): a shared `FocusRing` layer
-(`useFocusRing` / `focusRing`) on sidebar search, chat rename, chat title, the command
-palette, the composer, and terminal search. Text and icons on orange fills use `--on-accent`
-(near-black `#0A0A0A` on brand orange, **7:1+**; white on that orange was 2.6:1).
+**Liquid Glass (portal-glass 0.1.4 sync).** `ui/src/glass/` is a verbatim copy of
+[portal-glass](../portal-glass) `2b239bd`; edit it there and re-sync, not here. All glass is WebGL2 (an SDF with
+refraction), with a plain-tint fallback on slow or missing GL and for reduced motion. There is no CSS blur.
+- **Shape:** G2 squircle corners everywhere. Native CSS `corner-shape` where supported, otherwise an SVG path, and
+  pills are stadiums. Each squircle is also clipped, so clicks outside the curve don't hit it.
+- **Look:** solid black background, no glint or specular highlights, orange `#FF7A1A` for accents only. Text on
+  orange uses `--on-accent` (`#0A0A0A`, 7:1+).
+- **Focus:** text fields show a 2px accent ring that follows the shape (`ui/src/components/FocusRing.tsx`, or
+  `focusRing` on `GlassPanel`).
+- **Test hooks:** `?glass=on|off|auto|fallback` and `?forceSvg` (SVG squircle path even where `corner-shape`
+  works).
 
 ## Roadmap
 | Milestone | Scope |
 |---|---|
-| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.4 (FocusRing, --on-accent 7:1+), safety filter, clipboard plugin, perf baseline |
+| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.4 (G2 squircles, solid black, focus rings, --on-accent 7:1+), safety filter, clipboard plugin, perf baseline |
 | dev2 | Terminal features: split panes, search, blocks rail, nano autocomplete, tab/session restore, settings UI, typing-latency probe |
 | dev3 | Project tools: git chip/diff/PR helpers (git2), file tree (notify), folder pickers |
 | dev4 | AI: Ollama chat streaming, agent tools + approvals + safety filter, model manager, fallback chain, slash commands, chats |
