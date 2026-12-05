@@ -6,12 +6,12 @@ export type GlassSetting = 'on' | 'off' | 'auto';
 export type FallbackReason = 'perf' | 'context-lost' | 'no-webgl2' | 'user';
 export type Failure = null | 'init' | 'lost' | 'perf';
 
-export interface GlassOverrides { glass?: GlassSetting; perfThresholdMs?: number }
+export interface GlassOverrides { glass?: GlassSetting; perfThresholdMs?: number; squircle?: 'auto' | 'svg' }
 
 /**
  * Test overrides, highest priority first:
- *   URL  ?glass=on|off|fallback|auto   ?glassThreshold=NN
- *   window.__portalGlassOverrides = { glass, perfThresholdMs }   (set before the provider mounts)
+ *   URL  ?glass=on|off|fallback|auto   ?glassThreshold=NN   ?forceSvg (= ?squircle=svg)
+ *   window.__portalGlassOverrides = { glass, perfThresholdMs, squircle }   (set before the provider mounts)
  */
 export function readOverrides(search: string | undefined, win?: { __portalGlassOverrides?: GlassOverrides }): GlassOverrides {
   const out: GlassOverrides = { ...(win?.__portalGlassOverrides ?? {}) };
@@ -21,6 +21,9 @@ export function readOverrides(search: string | undefined, win?: { __portalGlassO
   else if (g === 'off' || g === 'fallback') out.glass = 'off';
   const t = Number(q.get('glassThreshold'));
   if (q.has('glassThreshold') && Number.isFinite(t) && t > 0) out.perfThresholdMs = t;
+  const sq = q.get('squircle')?.toLowerCase();
+  if ((q.has('forceSvg') && q.get('forceSvg') !== '0') || sq === 'svg') out.squircle = 'svg';
+  else if (sq === 'auto') out.squircle = 'auto';
   return out;
 }
 

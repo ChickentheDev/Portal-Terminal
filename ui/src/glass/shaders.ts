@@ -159,8 +159,11 @@ vec3 sdSquircle(vec2 p, vec4 rect, float r){
   vec2 b = rect.zw * 0.5;
   vec2 c = rect.xy + b;
   float hm = min(b.x, b.y);
-  float R = min(r * (1.0 + uSmooth), hm);
-  float n = 2.0 + 2.5 * uSmooth;
+  // smoothing that fits (0.1.3): shrinks to 0 (circle) when r*(1+s) would pass half the short side,
+  // so pills are stadiums, the same as the DOM paths (sdf.ts effectiveSmoothing)
+  float se = clamp(hm / max(r, 1e-3) - 1.0, 0.0, uSmooth);
+  float R = min(r * (1.0 + se), hm);
+  float n = 2.0 + 2.5 * se;
   vec2 q0 = p - c;
   vec2 s = vec2(q0.x < 0.0 ? -1.0 : 1.0, q0.y < 0.0 ? -1.0 : 1.0);
   vec2 q = abs(q0) - b + R;
@@ -224,7 +227,11 @@ void main(){
   }
 
   float fres = pow(rim, 3.0);
-  rc = mix(rc, tint.rgb, clamp(tint.a * (0.6 + 0.5 * fres), 0.0, 1.0));
+  // Tint coverage (sdf.ts tintCoverage): 0.6·a for glass tints; tints with alpha above 0.75 ramp to a
+  // solid fill, so alpha 1 is exactly the tint colour (0.1.3: an orange primary button is brand
+  // orange, not 55% orange over black, and near-black on-accent text stays above 4.5:1).
+  float cov = mix(0.6, 1.0, smoothstep(0.75, 1.0, tint.a));
+  rc = mix(rc, tint.rgb, clamp(tint.a * (cov + 0.5 * fres), 0.0, 1.0));
   rc += vec3(0.018 + 0.035 * lift);
 
   // Edge definition (0.1.2): NO directional light, specular glint, rim flash or top gloss.

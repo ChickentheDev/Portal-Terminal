@@ -107,7 +107,9 @@ export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function Glas
     border: '1px rgba(255,255,255,0.10)', // uniform neutral hairline, no top gloss
   });
   const cls = ['pg-panel', fallback ? 'pg-fallback' : '', interactive ? 'pg-interactive' : '', className ?? ''].filter(Boolean).join(' ');
-  const el = React.createElement(as, { ...rest, ...handlers, ref: setRef, className: cls, style: elStyle, 'data-glass': layer >= 1 ? 'overlay' : 'base' }, children);
+  const el = React.createElement(as, { ...rest, ...handlers, ref: setRef, className: cls, style: elStyle, 'data-glass': layer >= 1 ? 'overlay' : 'base',
+    // declared tint (WebGL draws it in the shader); lets QA/verify compute text contrast on glass
+    'data-glass-tint': `rgba(${Math.round(tintRGBA[0] * 255)},${Math.round(tintRGBA[1] * 255)},${Math.round(tintRGBA[2] * 255)},${+tintRGBA[3].toFixed(3)})` }, children);
   if (layer >= 1 && ctx.overlayRoot) return createPortal(el, ctx.overlayRoot);
   return el;
 });

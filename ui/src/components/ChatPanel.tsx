@@ -98,7 +98,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             }} aria-label="Message" aria-autocomplete="list" aria-expanded={popup} />
-          <GlassPanel as="button" className={`pt-send ${p.working ? 'stop' : ''}`} radius={corner('pill')} interactive order={3} tint="rgba(244,244,244,0.92)" strength={0.6} bezel={8} shadow={0.25}
+          <GlassPanel as="button" className={`pt-send ${p.working ? 'stop' : ''}`} radius={corner('pill')} interactive order={3} tint={ui.solidTint} strength={0.6} bezel={8} shadow={0.25}
             onClick={p.working ? p.onStop : send} aria-label={p.working ? 'Stop' : 'Send'} title={p.working ? 'Stop' : 'Send'}>
             {p.working
               ? <svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="1.5" /></svg>

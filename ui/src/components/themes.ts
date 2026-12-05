@@ -4,17 +4,9 @@
 // BRAND_ACCENT is the one value to change for a brand colour change: it feeds the glass
 // backdrop glow, accent glass (tabs, seg thumb, droplet), status dots, cards and buttons.
 import type { Settings } from '../api';
+import { pickOnAccent } from '../glass';
 
 export const BRAND_ACCENT = '#ff7a1a'; // vivid orange (no hex in /workspace/portal-terminal-marketing yet)
-/** Text/icons on a solid accent fill: near-black on brand orange (white on #FF7A1A is only 2.61:1, fails AA). */
-export const ON_ACCENT_DARK = '#0a0a0a';
-export const BRAND_ACCENT_INK = ON_ACCENT_DARK;
-const lum = (hex: string) => { const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-/** --on-accent: whichever of near-black / white has the better contrast on `accent` (always near-black for the brand orange). */
-export function onAccent(accent: string): string {
-  const L = lum(accent), black = (L + 0.05) / (lum(ON_ACCENT_DARK) + 0.05), white = 1.05 / (L + 0.05);
-  return black >= white ? ON_ACCENT_DARK : '#ffffff';
-}
 
 interface V039 { bg: string; bg2: string; bg3: string; line: string; line2: string; fg: string; fg2: string; fg3: string; invBg: string; invFg: string; accent: string; ok: string; err: string }
 
@@ -31,6 +23,8 @@ export const THEMES: Record<Settings['theme'], V039 & { label: string }> = {
 export interface GlassTheme {
   name: Settings['theme'];
   accent: string;
+  /** Text/icons on a solid accent fill: the canonical glass helper (near-black #0A0A0A on brand orange, 7.6:1; white is only 2.6:1). Passed to GlassProvider onAccent. */
+  onAccent: string;
   base: string;
   bgRgb: [number, number, number];
   light: boolean;
@@ -49,7 +43,7 @@ export function glassTheme(s: Settings): GlassTheme {
   const light = name === 'light';
   // The aurora needs a little light in the base even for pure black / white.
   const base = light ? '#e9edf2' : t.bg; // brand: pure black + the accent glow from the shader
-  return { name, accent, base, bgRgb: rgb(t.bg), light, v: t };
+  return { name, accent, onAccent: pickOnAccent(accent), base, bgRgb: rgb(t.bg), light, v: t };
 }
 
 /** Theme background as a glass tint with the given strength. */
@@ -66,7 +60,7 @@ export function themeVars(g: GlassTheme): Record<string, string> {
   return {
     '--pt-fg': v.fg, '--pt-fg2': v.fg2, '--pt-fg3': v.fg3, '--pt-ok': v.ok, '--pt-bad': v.err,
     '--pt-line': a(v.line2, 0.45), '--pt-field': g.light ? 'rgba(0,0,0,.04)' : a(v.bg3, 0.35),
-    '--pt-accent': g.accent, '--on-accent': onAccent(g.accent), '--pt-accent-ink': onAccent(g.accent),
+    '--pt-accent': g.accent,
     '--pt-inv-bg': v.invBg, '--pt-inv-fg': v.invFg, '--pt-bg3': a(v.bg3, 0.55),
   };
 }

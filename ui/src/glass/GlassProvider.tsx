@@ -5,7 +5,8 @@ import { parseColor } from './spring';
 import { readOverrides, resolveMode, type FallbackReason, type Failure, type GlassSetting } from './config';
 import { DEFAULT_PERF_THRESHOLD_MS, PerfMonitor } from './perf';
 import { DEFAULT_CORNER_SMOOTHING } from './sdf';
-import { CornerSmoothingContext } from './squircle';
+import { CornerSmoothingContext, SquircleRendererContext, effectiveSquircle, type SquircleRenderer } from './squircle';
+import { AA_TEXT, contrastRatio } from './contrast';
 import './glass.css';
 
 export type GlassBackdrop = 'solid' | 'aurora' | { image: string };
@@ -21,6 +22,17 @@ export interface GlassProviderProps {
   accent?: string;
   /** Backdrop / page colour. Solid black #000 by default. */
   base?: string;
+  /**
+   * Text/icon colour for anything sitting on an accent (orange) fill: primary buttons, badges.
+   * Default near-black #0A0A0A (7.8:1 on #FF7A1A; white is only 2.6:1). Exposed as --pg-on-accent.
+   * Warns in the console if it is below 4.5:1 on `accent`.
+   */
+  onAccent?: string;
+  /**
+   * DOM squircle implementation: 'auto' (default) uses CSS corner-shape where supported, else SVG.
+   * 'svg' forces the SVG/clip-path path everywhere (testing; URL ?forceSvg overrides).
+   */
+  squircle?: SquircleRenderer;
   /** G2 corner smoothing 0..1 for every glass shape and useSquircle (0 = circular G1). Default 0.6. */
   cornerSmoothing?: number;
   /**
@@ -104,7 +116,7 @@ function usePrefersReducedMotion(setting: 'auto' | boolean): boolean {
 
 export function GlassProvider(props: GlassProviderProps) {
   const {
-    children, backdrop = 'solid', accent = '#FF7A1A', cornerSmoothing = DEFAULT_CORNER_SMOOTHING, base = '#000000', reducedMotion: rmSetting = 'auto',
+    children, backdrop = 'solid', accent = '#FF7A1A', cornerSmoothing = DEFAULT_CORNER_SMOOTHING, base = '#000000', onAccent = '#0A0A0A', squircle: squircleProp = 'auto', reducedMotion: rmSetting = 'auto',
     forceFallback = false, maxDpr = 1.5, light = [-0.55, -0.83], overlayZ = 40, measure = false,
     glass: glassProp = 'auto', perfThresholdMs: thresholdProp = DEFAULT_PERF_THRESHOLD_MS,
     className, style,
@@ -123,6 +135,11 @@ export function GlassProvider(props: GlassProviderProps) {
   const overrides = useMemo(() => readOverrides(typeof location !== 'undefined' ? location.search : '', typeof window !== 'undefined' ? (window as any) : undefined), []);
   const [runtime, setRuntime] = useState<null | 'off' | 'on'>(null); // window.__portalGlass.forceFallback() / restore()
   const setting: GlassSetting = runtime ?? overrides.glass ?? (forceFallback ? 'off' : glassProp);
+  const squircle: SquircleRenderer = overrides.squircle ?? squircleProp;
+  useEffect(() => {
+    const r = contrastRatio(onAccent, accent);
+    if (r < AA_TEXT) console.warn(`[portal-glass] onAccent ${onAccent} on accent ${accent} is ${r.toFixed(2)}:1 (< ${AA_TEXT}:1 WCAG AA)`);
+  }, [onAccent, accent]);
   // With glass off we never touch WebGL at all: not even the (cached, released) support probe.
   const isOff = setting === 'off';
   const supported = useMemo(() => (isOff ? true : webgl2Supported()), [isOff]);
@@ -148,7 +165,7 @@ export function GlassProvider(props: GlassProviderProps) {
     };
   }
   const stats = statsRef.current;
-  stats.mode = mode; stats.reason = reason; stats.glass = setting; stats.perfThresholdMs = threshold; stats.restores = restores.current;
+  stats.squircle = effectiveSquircle(squircle); stats.mode = mode; stats.reason = reason; stats.glass = setting; stats.perfThresholdMs = threshold; stats.restores = restores.current;
   if (typeof window !== 'undefined') (window as any).__portalGlass = stats;
   const thresholdRef = useRef(threshold);
   thresholdRef.current = threshold;
@@ -391,6 +408,7 @@ export function GlassProvider(props: GlassProviderProps) {
     ...style,
     ['--pg-accent' as any]: accent,
     ['--pg-base' as any]: base,
+    ['--pg-on-accent' as any]: onAccent,
     ['--pg-overlay-z' as any]: overlayZ,
     ['--corner-smoothing' as any]: cornerSmoothing,
   };
@@ -399,12 +417,14 @@ export function GlassProvider(props: GlassProviderProps) {
   return (
     <Ctx.Provider value={value}>
       <CornerSmoothingContext.Provider value={cornerSmoothing}>
-      <div className={`pg-root ${mode === 'fallback' ? 'pg-mode-fallback' : 'pg-mode-webgl'} ${backdrop === 'aurora' ? 'pg-bd-aurora' : ''} ${reducedMotion ? 'pg-reduced' : ''} ${className ?? ''}`} style={rootStyle} data-glass-mode={mode} data-glass-reason={reason ?? undefined} ref={rootRef}>
+      <SquircleRendererContext.Provider value={squircle}>
+      <div className={`pg-root ${mode === 'fallback' ? 'pg-mode-fallback' : 'pg-mode-webgl'} ${backdrop === 'aurora' ? 'pg-bd-aurora' : ''} ${reducedMotion ? 'pg-reduced' : ''} ${className ?? ''}`} style={rootStyle} data-glass-mode={mode} data-glass-reason={reason ?? undefined} data-squircle={effectiveSquircle(squircle)} ref={rootRef}>
         {canvasesMounted && <canvas key={`base-${epoch}`} ref={baseCanvas} className="pg-canvas pg-canvas-base" style={hide} aria-hidden="true" />}
         <div className="pg-content">{children}</div>
         {canvasesMounted && <canvas key={`over-${epoch}`} ref={overCanvas} className="pg-canvas pg-canvas-overlay" style={{ zIndex: overlayZ, ...hide }} aria-hidden="true" />}
         <div className="pg-overlay-root" ref={setOverlayRoot} style={{ zIndex: overlayZ + 1 }} />
       </div>
+      </SquircleRendererContext.Provider>
       </CornerSmoothingContext.Provider>
     </Ctx.Provider>
   );

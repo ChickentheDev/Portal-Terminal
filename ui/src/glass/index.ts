@@ -7,6 +7,8 @@ export type { GlassStats } from './store';
 export { MAX_PANELS } from './shaders';
 export type { GlassSetting, FallbackReason } from './config';
 export { DEFAULT_PERF_THRESHOLD_MS } from './perf';
-export { Squircle, useSquircle, squirclePath, supportsCornerShape, cornerParams, resolveRadius, RADIUS, CornerSmoothingContext } from './squircle';
-export type { SquircleOptions, SquircleProps, RadiusToken } from './squircle';
-export { DEFAULT_CORNER_SMOOTHING, sdSquircle } from './sdf';
+export { Squircle, useSquircle, squirclePath, supportsCornerShape, cornerParams, resolveRadius, RADIUS, CornerSmoothingContext,
+  SquircleRendererContext, effectiveSquircle, paintClipPath, nativeSquirclePath, cornerShapeValue, cornerShapeRadius } from './squircle';
+export { contrastRatio, parseCssColor, pickOnAccent, relativeLuminance, AA_TEXT } from './contrast';
+export type { SquircleOptions, SquircleProps, RadiusToken, SquircleRenderer } from './squircle';
+export { DEFAULT_CORNER_SMOOTHING, sdSquircle, effectiveSmoothing, squircleExponent } from './sdf';

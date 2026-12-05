@@ -44,6 +44,8 @@ export interface GlassStats {
   mode: 'webgl2' | 'fallback';
   /** Why glass fell back ('perf' | 'context-lost' | 'no-webgl2' | 'user'), null in webgl2 mode. */
   reason: FallbackReason | null;
+  /** DOM squircle implementation in use: CSS corner-shape ('native') or SVG/clip-path ('svg'; ?forceSvg). */
+  squircle?: 'native' | 'svg';
   /** Effective glass setting after overrides. */
   glass: GlassSetting;
   /** Redraws (same as rendered). Cumulative for the page. */

@@ -112,7 +112,7 @@ export function Sidebar({ width, model, chats: allChats, loadDir, treeKey, git, 
     <GlassPanel as="aside" className="pt-sidebar" radius={corner('2xl')} tint={ui.panelTint} strength={1.1} frost={1.2} order={0}
       style={{ opacity: Math.min(1, width / 120) }} aria-label="Sidebar">
       <div className="pt-side-top">
-        <GlassPanel as="button" className="pt-btn-new" radius={corner('lg')} interactive order={2} tint="rgba(244,244,244,0.88)" strength={0.6} bezel={8} shadow={0.25}
+        <GlassPanel as="button" className="pt-btn-new" radius={corner('lg')} interactive order={2} tint={ui.solidTint} strength={0.6} bezel={8} shadow={0.25}
           onClick={onNewChat} title="New chat (Ctrl+N)">New chat</GlassPanel>
         <input className="pt-search" type="search" placeholder="Search chats" spellCheck={false} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
         <Seg group="side-seg" label="Sidebar" className="pt-seg-block" items={[{ v: 'chats', label: 'Chats', title: 'Past chats' }, { v: 'files', label: 'Files', title: 'Files in the working directory' }]}

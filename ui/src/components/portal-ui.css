@@ -2,7 +2,7 @@
    WebGL2 layer in ../glass; this file has NO blur of any kind. Classes are prefixed
    pt- so they never collide with ui/src/styles.css. */
 .pg-root {
-  --on-accent: #0a0a0a; --pt-fg: #ffffff; --pt-fg2: #b4b4b4; --pt-fg3: #6e6e6e; --pt-ok: #7ed491; --pt-bad: #ff6b6b; --pt-warn: #ffc24b;
+  --pt-fg: #ffffff; --pt-fg2: #b4b4b4; --pt-fg3: #6e6e6e; --pt-ok: #7ed491; --pt-bad: #ff6b6b; --pt-warn: #ffc24b;
   --pt-line: rgba(255,255,255,.08); --pt-field: rgba(255,255,255,.045);
   --pt-sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --pt-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -21,14 +21,14 @@
 .pt-sidebar-wrap { flex: none; height: 100%; overflow: visible; }
 .pt-sidebar { width: 248px; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .pt-side-top { padding: 14px 12px 8px; display: grid; gap: 8px; }
-.pt-btn-new { padding: 8px 14px; color: #000 !important; font-weight: 500; }
+.pt-btn-new { padding: 8px 14px; color: var(--on-accent) !important; font-weight: 500; }
 .pt-search { width: 100%; background: var(--pt-field); border: 1px solid var(--pt-line); --pt-r: var(--radius-sm); padding: 7px 10px; font-size: 13px; outline: none; }
 .pt-search::placeholder { color: var(--pt-fg3); }
 .pt-seg { position: relative; display: inline-flex; padding: 3px; --pt-r: var(--radius-lg); background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); flex: none; }
 .pt-seg-block { display: flex; }
 .pt-seg-block button { flex: 1; }
 .pt-seg button { position: relative; z-index: 1; padding: 4px 12px; font-size: 12.5px; color: var(--pt-fg2); --pt-r: var(--radius-sm); }
-.pt-seg button.on { color: var(--pt-fg); }
+.pt-seg button.on { color: var(--on-accent); font-weight: 600; }
 .pt-seg-thumb { position: absolute; top: 3px; bottom: 3px; z-index: 0; }
 .pt-tree { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 12px; }
 .pt-files-head { display: flex; justify-content: space-between; gap: 8px; padding: 6px; font-size: 12px; color: var(--pt-fg3); }
@@ -59,7 +59,8 @@
 .pt-title:focus { background: var(--pt-field); }
 .pt-spacer { flex: 1; }
 .pt-chip { padding: 5px 12px; font-size: 12px; color: var(--pt-fg2) !important; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; }
-.pt-chip:hover, .pt-chip.on { color: var(--pt-fg) !important; }
+.pt-chip:hover { color: var(--pt-fg) !important; }
+.pt-chip.on { color: var(--on-accent) !important; font-weight: 600; }
 .pt-chip[aria-disabled] { opacity: .5; cursor: default; }
 .pt-cwd { max-width: 240px; flex: 0 1 auto; min-width: 72px; }
 .pt-git-mini { color: var(--pt-fg3); }
@@ -106,7 +107,7 @@
 .pt-composer { display: flex; align-items: flex-end; gap: 8px; padding: 7px 7px 7px 13px; }
 .pt-composer textarea { flex: 1; resize: none; background: none; border: 0; outline: none; padding: 5px 0; font-size: 14px; line-height: 1.45; max-height: 180px; }
 .pt-composer textarea::placeholder { color: var(--pt-fg3); }
-.pt-send { width: 30px; height: 30px; color: #000 !important; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.pt-send { width: 30px; height: 30px; color: var(--on-accent) !important; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .pt-hint { text-align: center; font-size: 11.5px; color: var(--pt-fg3); padding-top: 6px; }
 
 /* terminal panel */
@@ -184,7 +185,7 @@
 /* ---- buttons ---- */
 .pt-btn { padding: 5px 12px; --pt-r: var(--radius-sm); font-size: 12.5px; color: var(--pt-fg) !important; background: var(--pt-field) !important; box-shadow: inset 0 0 0 1px var(--pt-line); }
 .pt-btn:hover { box-shadow: inset 0 0 0 1px var(--pt-fg3); }
-.pt-btn.solid { background: var(--pg-accent) !important; color: var(--on-accent, #0a0a0a) !important; box-shadow: none; font-weight: 500; }
+.pt-btn.solid { background: var(--pg-accent) !important; color: var(--on-accent) !important; box-shadow: none; font-weight: 500; }
 .pt-btn.small { padding: 4px 10px; font-size: 12px; }
 
 /* ---- chat cards ---- */
@@ -327,3 +328,6 @@
 .pt-top .pt-seg { flex: none; }
 /* chat rows stay on the circular baseline: they host an absolutely positioned menu that a clip-path would cut off */
 .pt-item { border-radius: var(--pt-r, var(--radius-sm)); }
+
+/* --on-accent is the provider's --pg-on-accent (GlassProvider onAccent); never a separate colour. */
+.pg-root, .pt-app { --on-accent: var(--pg-on-accent, #0a0a0a); }

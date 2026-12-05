@@ -4,6 +4,8 @@
   /* radius tokens (mirrored in squircle.ts RADIUS); corner smoothing is set inline from the provider (--corner-smoothing) */
   --radius-xs: 5px; --radius-sm: 8px; --radius-md: 10px; --radius-lg: 12px;
   --radius-xl: 16px; --radius-2xl: 18px; --radius-3xl: 20px; --radius-pill: 999px;
+  /* text/icons on accent fills (set inline from the provider's onAccent; near-black, >= 4.5:1 on #FF7A1A) */
+  --on-accent: var(--pg-on-accent, #0A0A0A);
 }
 .pg-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; display: block; }
 .pg-canvas-base { z-index: 0; }
@@ -13,7 +15,7 @@
 
 .pg-panel { background: transparent; }
 
-/* Non-WebGL2 fallback: solid page colour; panels get a translucent tint + hairline + inset highlight, no blur. */
+/* Non-WebGL2 fallback: solid page colour; panels get a translucent tint + a uniform 1px hairline (no top gloss), no blur. */
 .pg-mode-fallback { background: var(--pg-base); }
 /* only the opt-in aurora backdrop gets a gradient in the fallback */
 .pg-mode-fallback.pg-bd-aurora {

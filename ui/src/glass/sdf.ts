@@ -26,13 +26,37 @@ export function smoothUnion(a: number, b: number, k: number): number {
   return b * (1 - h) + a * h - k * h * (1 - h);
 }
 
+/** How much of the tint colour covers the glass body (mirrors the shader; rim adds fresnel on top). */
+export function tintCoverage(alpha: number): number {
+  const t = Math.min(Math.max((alpha - 0.75) / 0.25, 0), 1);
+  const cov = 0.6 + 0.4 * t * t * (3 - 2 * t);
+  return Math.min(Math.max(alpha * cov, 0), 1);
+}
+/** Lift the shader adds to every glass body (rc += 0.018 at rest). */
+export const GLASS_BODY_LIFT = 0.018;
+
 /** Default corner smoothing (Figma "corner smoothing" 60%, iOS-like). */
 export const DEFAULT_CORNER_SMOOTHING = 0.6;
 
+/**
+ * Smoothing that fits: the corner extent r·(1+s) may not exceed half the short side, so smoothing
+ * shrinks when there is no room, down to 0 (circle) for pills. Shared by the shader, the SVG path
+ * (Figma construction without preserveSmoothing) and the native corner-shape path (0.1.3), so a pill
+ * is a stadium in all three (0.1.2: the shader and native CSS drew pills as squircles, SVG as circles).
+ */
+export function effectiveSmoothing(radius: number, halfMin: number, smoothing = DEFAULT_CORNER_SMOOTHING): number {
+  const s = Math.min(Math.max(smoothing, 0), 1);
+  if (radius <= 0) return s;
+  return Math.min(Math.max(halfMin / radius - 1, 0), s);
+}
+
+/** Superellipse exponent for a smoothing (shader + native corner-shape: superellipse(log2 n)). */
+export const squircleExponent = (s: number) => 2 + 2.5 * s;
+
 /** Superellipse corner parameters used by the shader: extent R and exponent n. */
 export function squircleCorner(radius: number, halfMin: number, smoothing = DEFAULT_CORNER_SMOOTHING): { R: number; n: number } {
-  const s = Math.min(Math.max(smoothing, 0), 1);
-  return { R: Math.max(0, Math.min(radius * (1 + s), halfMin)), n: 2 + 2.5 * s };
+  const s = effectiveSmoothing(radius, halfMin, smoothing);
+  return { R: Math.max(0, Math.min(radius * (1 + s), halfMin)), n: squircleExponent(s) };
 }
 
 /**

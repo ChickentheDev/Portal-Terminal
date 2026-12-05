@@ -26,7 +26,7 @@ export function Seg<T extends string>({ items, value, onChange, group, label, cl
   return (
     <div className={`pt-seg ${className ?? ''}`} role="tablist" aria-label={label}>
       {pos.length > 0 && pos[idx]?.w > 0 && (
-        <GlassPanel className="pt-seg-thumb" group={group} order={3} radius={corner('sm')} tint={ui.activeTint} strength={0.7} bezel={7} shadow={0.15} hidden={hidden}
+        <GlassPanel className="pt-seg-thumb" group={group} order={3} radius={corner('sm')} tint={ui.solidTint} strength={0.7} bezel={7} shadow={0.15} hidden={hidden}
           style={{ left: x - stretch / 2, width: w + stretch }} aria-hidden="true" />
       )}
       {items.map((it, i) => (
@@ -45,7 +45,7 @@ export function Chip({ children, onClick, active, title, className, disabled }: 
   const hidden = useGlassHidden();
   return (
     <GlassPanel as="button" hidden={hidden} className={`pt-chip ${active ? 'on' : ''} ${className ?? ''}`} radius={corner('pill')} interactive={!disabled} order={2}
-      tint={active ? ui.activeTint : ui.chipTint} strength={0.8} bezel={9} shadow={0.18} onClick={disabled ? undefined : onClick} title={title}
+      tint={active ? ui.solidTint : ui.chipTint} strength={0.8} bezel={9} shadow={0.18} onClick={disabled ? undefined : onClick} title={title}
       aria-pressed={active} aria-disabled={disabled || undefined}>
       {children}
     </GlassPanel>

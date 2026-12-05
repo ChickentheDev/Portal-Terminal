@@ -9,12 +9,13 @@ export interface UiTokens {
   overlayTint: string; // palette, Settings, popups (layer 1, dense so text behind stays calm)
   activeTint: string;  // accent glass (seg thumb, active tab, active chip)
   dropTint: string;    // tab droplet
+  solidTint: string;   // opaque accent (alpha 1): primary buttons, active chips, selected segment; text on it is var(--on-accent)
   accent: string;
 }
 
 export const UiCtx = createContext<UiTokens>({
   panelTint: 'rgba(10,13,18,0.26)', paneTint: 'rgba(0,0,0,0.5)', chipTint: 'rgba(255,255,255,0.06)',
-  modalTint: 'rgba(9,12,16,0.90)', overlayTint: 'rgba(9,12,16,0.80)', activeTint: 'rgba(255,122,26,0.20)', dropTint: 'rgba(255,122,26,0.55)', accent: '#ff7a1a',
+  modalTint: 'rgba(9,12,16,0.90)', overlayTint: 'rgba(9,12,16,0.80)', activeTint: 'rgba(255,122,26,0.20)', dropTint: 'rgba(255,122,26,0.55)', solidTint: 'rgba(255,122,26,1)', accent: '#ff7a1a',
 });
 export const useUi = () => useContext(UiCtx);
 

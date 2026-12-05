@@ -91,7 +91,7 @@ export function PortalShell(props: PortalShellProps) {
   return (
     <>
       {ready && settings && g && gp && (
-        <GlassProvider className="pt-glass-root" backdrop="solid" accent={g.accent} base={g.base} glass={effectiveGlass(props.glass ?? gp.glass, props.reducedMotion === true || gp.reduceMotion)}
+        <GlassProvider className="pt-glass-root" backdrop="solid" accent={g.accent} onAccent={g.onAccent} base={g.base} glass={effectiveGlass(props.glass ?? gp.glass, props.reducedMotion === true || gp.reduceMotion)}
           reducedMotion={props.reducedMotion ?? (gp.reduceMotion ? true : 'auto')}
           staticBackdrop={!gp.animatedBackdrop} style={themeVars(g) as React.CSSProperties}>
           <Shell {...props} settings={settings} info={info} setSettings={save} />
@@ -113,7 +113,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     chipTint: g.light ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)',
     modalTint: g.light ? 'rgba(250,250,252,0.92)' : tint(g, 0.9),
     overlayTint: g.light ? 'rgba(250,250,252,0.86)' : tint(g, 0.82),
-    activeTint: accentRgba(g, 0.2), dropTint: accentRgba(g, 0.55), accent: g.accent,
+    activeTint: accentRgba(g, 0.2), dropTint: accentRgba(g, 0.55), solidTint: accentRgba(g, 1), accent: g.accent,
   }), [settings.theme, settings.accent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- layout state ----------------------------------------------------------
@@ -240,10 +240,15 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const loadDir = useCallback((path?: string) => filesList({ cwd, path }), [cwd]);
   const toUi = (m: ChatMessage): ChatMsg => ({ ...m, id: msgSeq.current++ } as ChatMsg);
   const openChat = useCallback(async (id: string) => {
-    if (chatIdRef.current) void chatStop({ chatId: chatIdRef.current }).catch(() => {});
+    // A turn waiting on an approval keeps running in the backend; chats_get.pending restores its cards on reopen.
     streamId.current = null; setWorking(false);
     const c = await chatsGet({ chatId: id });
-    chatIdRef.current = id; setChatId(id); setTitleRaw(c.title); setMessages(c.messages.map(toUi));
+    chatIdRef.current = id; setChatId(id); setTitleRaw(c.title);
+    // chats_get.pending: approval cards of a turn still waiting on the user, restored as pending cards (answer with tool_decide)
+    const waiting = (c.pending ?? []).flatMap((e): ChatMsg[] => e.type !== 'approval' ? [] : [e.kind === 'command'
+      ? { id: msgSeq.current++, role: 'approval', command: e.command, state: 'pending', callId: e.id }
+      : { id: msgSeq.current++, role: 'diff', op: e.kind, path: e.path, lines: e.lines, state: 'pending', callId: e.id }]);
+    setMessages([...c.messages.map(toUi), ...waiting]);
     setViewRaw((v) => (v === 'term' ? 'split' : v));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -287,7 +292,8 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
       let id = chatIdRef.current;
       if (!id) { const c = await chatsCreate(text.slice(0, 40)); id = c.id; chatIdRef.current = id; setChatId(id); setTitleRaw(c.title); refreshChats(); }
       else if (title === 'New chat') setTitle(text.slice(0, 40));
-      chatSend({ chatId: id, text }).onmessage = onChatEvent;
+      const turnChat = id; // events of a turn that belongs to a chat we have since left must not land in the open one
+      chatSend({ chatId: id, text }).onmessage = (e) => { if (chatIdRef.current === turnChat) onChatEvent(e); else if (e.type === 'done') refreshChats(); };
     } catch (err) { onChatEvent({ type: 'error', message: String(err) }); }
   };
   const stop = () => { if (chatIdRef.current) void chatStop({ chatId: chatIdRef.current }).catch(() => {}); streamId.current = null; setWorking(false); };

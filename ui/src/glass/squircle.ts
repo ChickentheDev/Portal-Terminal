@@ -8,7 +8,7 @@
 //                   absolutely positioned SVG child paints the G2 fill + hairline
 // No CSS blur anywhere.
 import React, { createContext, forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react';
-import { DEFAULT_CORNER_SMOOTHING } from './sdf';
+import { DEFAULT_CORNER_SMOOTHING, effectiveSmoothing, squircleExponent } from './sdf';
 
 /**
  * Radius tokens (px). Mirrored as CSS custom properties --radius-* on .pg-root
@@ -30,6 +30,52 @@ export function resolveRadius(r: number | string, el?: Element | null): number {
 
 /** Shared corner smoothing (set by GlassProvider's cornerSmoothing prop). */
 export const CornerSmoothingContext = createContext<number>(DEFAULT_CORNER_SMOOTHING);
+
+/**
+ * Which DOM squircle implementation to use. 'auto' (default): CSS corner-shape where supported,
+ * else SVG. 'svg': always the SVG/clip-path path (test hook ?forceSvg, or GlassProvider squircle="svg").
+ */
+export type SquircleRenderer = 'auto' | 'svg';
+export const SquircleRendererContext = createContext<SquircleRenderer>('auto');
+/** The implementation a given setting resolves to in this browser. */
+export const effectiveSquircle = (r: SquircleRenderer): 'native' | 'svg' => (r === 'auto' && supportsCornerShape() ? 'native' : 'svg');
+
+/**
+ * Path of the shape CSS draws for `border-radius: R; corner-shape: superellipse(log2 n)`
+ * (|x|^n + |y|^n = 1 per corner; squircle = n 4), with CSS radius clamping, grown by `grow` px. Used to give the
+ * native path a clip-path, because Chrome (156) hit-tests corner-shape boxes and overflow clips as
+ * plain rectangles / circles (Timmy N-08). Polyline, 12 segments per corner.
+ */
+export function nativeSquirclePath(w: number, h: number, borderRadius: number, grow = 0.5, segs = 12, n = 4): string {
+  if (w <= 0 || h <= 0) return '';
+  const R = Math.max(0, Math.min(borderRadius, w / 2, h / 2)) + grow;
+  const x0 = -grow, y0 = -grow, x1 = w + grow, y1 = h + grow;
+  const pts: string[] = [];
+  // corner centres (cx, cy) and quadrant signs, clockwise from top-right
+  const corners: [number, number, number, number][] = [[x1 - R, y0 + R, 1, -1], [x1 - R, y1 - R, 1, 1], [x0 + R, y1 - R, -1, 1], [x0 + R, y0 + R, -1, -1]];
+  corners.forEach(([cx, cy, sx, sy], ci) => {
+    for (let i = 0; i <= segs; i++) {
+      // top-right corner runs from the top edge (angle 90°) to the right edge (0°), and so on, clockwise
+      const t = ((ci % 2 === 0 ? segs - i : i) / segs) * (Math.PI / 2);
+      const ex = Math.pow(Math.cos(t), 2 / n), ey = Math.pow(Math.sin(t), 2 / n); // superellipse: cos^(2/n)
+      const x = cx + sx * R * ex, y = cy + sy * R * ey;
+      pts.push(`${f(x)} ${f(y)}`);
+    }
+  });
+  return `M${pts.join('L')}Z`;
+}
+
+/** Outset of the paint-mode clip region beyond the box, so outer box-shadows are not clipped. */
+export const PAINT_CLIP_OUTSET = 120;
+/**
+ * Paint-mode clip (SVG path, evenodd): a big rect around the box (keeps the drop shadow and any
+ * overflow) minus the four corner slivers between the box and the G2 shape. So, like native
+ * corner-shape, the element's own corners do not take clicks, and the shadow survives.
+ */
+export function paintClipPath(w: number, h: number, radius: number, smoothing = DEFAULT_CORNER_SMOOTHING, outset = PAINT_CLIP_OUTSET, shape?: string): string {
+  const o = outset;
+  return `M${-o} ${-o}H${w + o}V${h + o}H${-o}Z` + `M0 0H${w}V${h}H0Z` + (shape ?? squirclePath(w, h, radius, smoothing));
+}
 
 interface CornerParams { a: number; b: number; c: number; d: number; p: number; arc: number; R: number }
 
@@ -55,8 +101,14 @@ export function cornerParams(radius: number, smoothing: number, budget: number, 
   const angleBeta = 45 * s;
   const c = p3ToP4 * Math.cos(rad(angleBeta));
   const d = c * Math.tan(rad(angleBeta));
+  // Figma uses b = (p - arc - c - d) / 3, a = 2b. That leaves the cubic -> arc hand-over only
+  // G1: a 30-57% curvature step depending on smoothing (0.1.2 limitation, Timmy N-11).
+  // 0.1.3: pick b so the cubic's end curvature equals the arc's, k(1) = (2/3)·b·d / |(c,d)|^3 = 1/R,
+  // and give the rest of the edge run to a. P0, P1, P2 stay on the edge line, so k(0) = 0 still:
+  // the corner is G2 at both joins. (s = 0: c = d = 0, plain circle, nothing to match.)
   let b = (p - arc - c - d) / 3;
-  let a = 2 * b;
+  if (d > 1e-9 && R > 0) b = Math.min(b, (1.5 * Math.hypot(c, d) ** 3) / (R * d));
+  let a = p - arc - c - d - b;
   if (preserveSmoothing && p > budget) {
     const maxDist = budget - d - arc - c;
     const minA = maxDist / 6;
@@ -78,7 +130,9 @@ export function squirclePath(w: number, h: number, radius: number, smoothing = D
   if (w === 0 || h === 0) return '';
   const budget = Math.min(w, h) / 2;
   if (radius <= 0) return `M${f(x)} ${f(y)}H${f(x + w)}V${f(y + h)}H${f(x)}Z`;
-  const { a, b, c, d, p, arc, R } = cornerParams(radius, smoothing, budget);
+  // 0.1.3: no preserveSmoothing: smoothing shrinks when there is no room (pills = stadiums), matching
+  // the shader and the native path (effectiveSmoothing)
+  const { a, b, c, d, p, arc, R } = cornerParams(radius, smoothing, budget, false);
   const abc = a + b + c, bc = b + c, ab = a + b;
   return [
     `M${f(x + w - p)} ${f(y)}`,
@@ -112,8 +166,27 @@ export function supportsCornerShape(): boolean {
 /** Test hook. */
 export function _setCornerShapeSupport(v: boolean | null) { cornerShapeCache = v; }
 
-/** border-radius that gives corner-shape: squircle (superellipse n=4) about the same corner depth as Figma smoothing. */
+/** border-radius for the native path: the same corner extent as the shader, r·(1+s). */
 export const cornerShapeRadius = (radius: number, smoothing: number) => radius * (1 + smoothing);
+
+let superellipseCache: boolean | null = null;
+const supportsSuperellipse = () => {
+  if (superellipseCache === null) {
+    try { superellipseCache = typeof CSS !== 'undefined' && !!CSS.supports?.('corner-shape', 'superellipse(1.5)'); } catch { superellipseCache = false; }
+  }
+  return superellipseCache;
+};
+/**
+ * CSS corner-shape value for a smoothing: superellipse(K) with 2^K = the shader exponent 2 + 2.5s
+ * (K = 1.81 at s = 0.6), so native corners match the WebGL shape. 'round' at s = 0 (pills);
+ * the 'squircle' keyword (K = 2) where superellipse() is not parsed.
+ */
+export function cornerShapeValue(s: number): string {
+  if (s <= 1e-3) return 'round';
+  return supportsSuperellipse() ? `superellipse(${+Math.log2(squircleExponent(s)).toFixed(3)})` : 'squircle';
+}
+/** Exponent CSS actually draws for cornerShapeValue(s). */
+const nativeExponent = (s: number) => (s <= 1e-3 ? 2 : supportsSuperellipse() ? squircleExponent(s) : 4);
 
 // One shared ResizeObserver for every squircle element.
 const sizeCallbacks = new WeakMap<Element, () => void>();
@@ -157,21 +230,47 @@ function parseBorder(border?: string): { width: number; color: string } | null {
  */
 export function useSquircle(ref: React.RefObject<HTMLElement | null>, opts: SquircleOptions) {
   const ctxSmoothing = useContext(CornerSmoothingContext);
+  const renderer = useContext(SquircleRendererContext);
   const { radius: radiusOpt, smoothing = ctxSmoothing, mode = 'clip', fill, border, highlight, enabled = true } = opts;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !enabled) return;
     const bd = parseBorder(border);
     const radius = resolveRadius(radiusOpt, el);
-    if (supportsCornerShape()) {
-      // Native G2: the shape, background and every box-shadow (incl. class-based ones) follow corner-shape.
-      const prev = { br: el.style.borderRadius, cs: el.style.getPropertyValue('corner-shape'), bg: el.style.background, sh: el.style.boxShadow };
+    el.dataset.squircle = effectiveSquircle(renderer);
+    if (effectiveSquircle(renderer) === 'native') {
+      // Native G2: the shape, background and every box-shadow (incl. class-based ones) follow corner-shape,
+      // and so does hit-testing of the element's own box.
+      const prev = { br: el.style.borderRadius, cs: el.style.getPropertyValue('corner-shape'), bg: el.style.background, sh: el.style.boxShadow, clip: el.style.clipPath };
       const computedShadow = getComputedStyle(el).boxShadow;
-      el.style.borderRadius = `${cornerShapeRadius(radius, smoothing)}px`;
-      el.style.setProperty('corner-shape', 'squircle');
+      const applyShape = (w: number, h: number) => {
+        const s = effectiveSmoothing(radius, Math.min(w, h) / 2, smoothing);
+        const br = Math.min(cornerShapeRadius(radius, s), Math.min(w, h) / 2);
+        el.style.borderRadius = `${br}px`;
+        el.style.setProperty('corner-shape', cornerShapeValue(s));
+        return { br, n: nativeExponent(s) };
+      };
+      applyShape(el.offsetWidth || 1e6, el.offsetHeight || 1e6);
       if (fill) el.style.background = fill;
       if (bd) el.style.boxShadow = [`inset 0 0 0 ${bd.width}px ${bd.color}`, highlight ? `inset 0 1px 0 ${highlight}` : '', computedShadow !== 'none' ? computedShadow : ''].filter(Boolean).join(', ');
-      return () => { el.style.borderRadius = prev.br; el.style.setProperty('corner-shape', prev.cs); el.style.background = prev.bg; el.style.boxShadow = prev.sh; };
+      // N-08: Chrome paints corner-shape but hit-tests the box (and overflow clips) as a rectangle or a
+      // circle, so a rectangular child <input> took clicks in the sharp corner. Clip to the same
+      // superellipse (grown 0.5px so the native edge/hairline is never shaved), exactly like the SVG path:
+      // clip mode clips the element + children; paint mode only removes the corner slivers (shadow kept).
+      const update = () => {
+        const w = el.offsetWidth, h = el.offsetHeight;
+        if (!w || !h) return;
+        const { br, n } = applyShape(w, h);
+        const shape = nativeSquirclePath(w, h, br, 0.5, 12, n);
+        el.style.clipPath = mode === 'clip' ? `path('${shape}')` : `path(evenodd, '${paintClipPath(w, h, radius, smoothing, PAINT_CLIP_OUTSET, shape)}')`;
+      };
+      update();
+      const unobserve = observeSize(el, update);
+      return () => {
+        unobserve();
+        el.style.borderRadius = prev.br; el.style.setProperty('corner-shape', prev.cs); el.style.background = prev.bg; el.style.boxShadow = prev.sh; el.style.clipPath = prev.clip;
+        delete el.dataset.squircle;
+      };
     }
     // SVG layer for fill / hairline (paint mode, or a border in clip mode)
     let svg: SVGSVGElement | null = null, fillPath: SVGPathElement | null = null, strokePath: SVGPathElement | null = null;
@@ -203,7 +302,9 @@ export function useSquircle(ref: React.RefObject<HTMLElement | null>, opts: Squi
       const w = el.offsetWidth, h = el.offsetHeight;
       if (!w || !h) return;
       const d = squirclePath(w, h, radius, smoothing);
-      if (mode === 'clip') el.style.clipPath = `path('${d}')`;
+      // clip: shape clips the element and its children. paint: evenodd clip that only removes the corner
+      // slivers (own corners not clickable, like native), keeping the drop shadow outside the box.
+      el.style.clipPath = mode === 'clip' ? `path('${d}')` : `path(evenodd, '${paintClipPath(w, h, radius, smoothing)}')`;
       if (svg) {
         svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h));
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -218,8 +319,9 @@ export function useSquircle(ref: React.RefObject<HTMLElement | null>, opts: Squi
       svg?.remove();
       el.classList.remove('pg-sq-painted');
       el.style.clipPath = prevClip; el.style.position = prevPos; el.style.isolation = prevIso;
+      delete el.dataset.squircle;
     };
-  }, [ref, radiusOpt, smoothing, mode, fill, border, highlight, enabled]);
+  }, [ref, radiusOpt, smoothing, mode, fill, border, highlight, enabled, renderer]);
 }
 
 export interface SquircleProps extends Omit<React.AllHTMLAttributes<HTMLElement>, 'as'> {
