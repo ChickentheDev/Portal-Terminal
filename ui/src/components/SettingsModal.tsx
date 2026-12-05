@@ -1,0 +1,128 @@
+// Settings modal on overlay glass (v0.3.9 fields, Brad). Edits a local copy; Save
+// hands it to PortalShell, which applies it live (theme, fonts, glass options).
+// Persisting needs a settings_set command (not in dev1 yet; see proposals file).
+import { useEffect, useRef, useState } from 'react';
+import type { Settings, Snippet } from '../api';
+import { GlassPanel, useSpring } from '../glass';
+import { BRAND_ACCENT, THEMES } from './themes';
+import { LogoMark } from './Logo';
+import { useUi } from './uiContext';
+import { corner } from './corners';
+
+/**
+ * Appearance prefs. `glass` and `layout` are real Settings keys (Greg's settings_get /
+ * settings_set). `reduceMotion` and `animatedBackdrop` ride in Settings' extra keys
+ * (Rust preserves unknown keys) until Greg adds them to the typed struct.
+ */
+export interface GlassPrefs { glass: 'auto' | 'on' | 'off'; reduceMotion: boolean; animatedBackdrop: boolean }
+export function glassPrefs(s: Settings): GlassPrefs {
+  const g = (s as { glass?: unknown }).glass;
+  return {
+    glass: g === 'on' || g === 'off' ? g : 'auto',
+    reduceMotion: s.reduceMotion === true,
+    animatedBackdrop: s.animatedBackdrop === true, // default off: an idle terminal idles the GPU (Timmy G-05, Sam)
+  };
+}
+
+const V039_THEME_LABEL: Record<Settings['theme'], string> = { dark: 'Black', light: 'White', 'warp-dark': 'Warp Dark', dracula: 'Dracula', nord: 'Nord', 'solarized-dark': 'Solarized Dark', 'one-dark': 'One Dark' };
+
+export function SettingsModal({ open, settings, onClose, onSave, flash, version, glassActive }: {
+  open: boolean; settings: Settings; onClose: () => void; onSave: (s: Settings) => void; flash: (t: string) => void;
+  version?: string; glassActive?: 'webgl2' | 'fallback';
+}) {
+  const ui = useUi();
+  const [d, setD] = useState<Settings>(settings);
+  const [t] = useSpring(open ? 1 : 0, { stiffness: 380, damping: 28 });
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) { setD(settings); setTimeout(() => first.current?.focus(), 0); } }, [open, settings]);
+  if (!open && t < 0.01) return null;
+  const tt = Math.max(0, Math.min(1, t));
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setD((x) => ({ ...x, [k]: v }));
+  const num = (k: 'ctx' | 'maxSteps' | 'timeout' | 'termFont' | 'chatFont') => ({
+    type: 'number', value: d[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value) || 0),
+  });
+  const gp = glassPrefs(d);
+  const snippets: Snippet[] = d.snippets ?? [];
+  return (
+    <>
+      {open && <div className="pt-scrim pt-scrim-modal" onMouseDown={onClose} aria-hidden="true" />}
+      <GlassPanel layer={1} className="pt-modal" radius={corner('3xl')} tint={ui.modalTint} strength={1.0} bezel={16} chroma={0.3} frost={4} shadow={0.6} opacity={tt}
+        style={{ transform: `translate(-50%, -50%) scale(${0.96 + 0.04 * t})`, opacity: Math.min(1, tt * 1.3), pointerEvents: open ? 'auto' : 'none' }}
+        role="dialog" aria-modal="true" aria-labelledby="pt-settings-title"
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}>
+        <h2 id="pt-settings-title">Settings</h2>
+        <div className="pt-form">
+          <label>Agent model
+            <span className="pt-pick"><input ref={first} value={d.model} spellCheck={false} onChange={(e) => set('model', e.target.value)} />
+              <button type="button" className="pt-btn small" onClick={() => flash('Model pulls arrive in dev4')}>Pull model</button></span>
+            <span className="pt-field-hint">Hermes 3 8B is the default agent. Pull downloads the model into Ollama.</span>
+          </label>
+          <label>Ollama address
+            <input value={d.host} spellCheck={false} onChange={(e) => set('host', e.target.value)} />
+            <span className="pt-field-hint">Another machine? Enter its address, e.g. 192.168.1.10 — the port defaults to 11434.</span>
+          </label>
+          <div className="pt-models"><div className="pt-models-head"><span>Installed models</span><button type="button" className="pt-btn small" onClick={() => flash('Model list arrives in dev4')}>Refresh</button></div>
+            <div className="pt-field-hint">The model list, pulls and the fallback chain need the Ollama backend (dev4).</div></div>
+          <label className="pt-check"><input type="checkbox" checked={d.fallbackEnabled} onChange={(e) => set('fallbackEnabled', e.target.checked)} />Fall back to another model if the agent model fails</label>
+          <div className="pt-row3">
+            <label>Context size<input {...num('ctx')} min={1024} step={1024} /></label>
+            <label>Commands per message<input {...num('maxSteps')} min={1} max={100} /></label>
+            <label>Command timeout (s)<input {...num('timeout')} min={5} max={3600} /></label>
+          </div>
+          <div className="pt-row3">
+            <label>Terminal font size<input {...num('termFont')} min={9} max={28} /></label>
+            <label>Shell (blank for default)<input value={d.shell} placeholder="/bin/bash" spellCheck={false} onChange={(e) => set('shell', e.target.value)} /></label>
+            <label>Start Ollama automatically<select value={d.autoOllama ? 'yes' : 'no'} onChange={(e) => set('autoOllama', e.target.value === 'yes')}><option value="yes">Yes</option><option value="no">No</option></select></label>
+          </div>
+          <div className="pt-row3">
+            <label>Terminal font<select value={d.termFontFamily} onChange={(e) => set('termFontFamily', e.target.value as Settings['termFontFamily'])}>
+              <option value="system">System Mono</option><option value="jetbrains">JetBrains Mono</option><option value="fira">Fira Code</option><option value="plex">IBM Plex Mono</option></select></label>
+            <label>Chat font<select value={d.chatFontFamily} onChange={(e) => set('chatFontFamily', e.target.value as Settings['chatFontFamily'])}>
+              <option value="system">System Sans</option><option value="jetbrains">JetBrains Mono</option><option value="fira">Fira Code</option><option value="plex">IBM Plex Mono</option></select></label>
+            <label>Chat font size<input {...num('chatFont')} min={12} max={20} /></label>
+          </div>
+          <div className="pt-row3">
+            <label>Theme<select value={d.theme} onChange={(e) => set('theme', e.target.value as Settings['theme'])}>
+              {(Object.keys(THEMES) as Settings['theme'][]).map((k) => <option key={k} value={k}>{V039_THEME_LABEL[k]}</option>)}</select></label>
+            <label>Accent color<span className="pt-pick"><input type="color" value={d.accent || THEMES[d.theme]?.accent || BRAND_ACCENT} onChange={(e) => set('accent', e.target.value)} />
+              <button type="button" className="pt-btn small" onClick={() => set('accent', '')}>Theme accent</button></span></label>
+            <label>Start new chats in<span className="pt-pick"><input value={d.startDir} spellCheck={false} onChange={(e) => set('startDir', e.target.value)} />
+              <button type="button" className="pt-btn small" onClick={() => flash('Folder picker arrives with the dialog plugin')}>Browse</button></span></label>
+          </div>
+          <div className="pt-section">Appearance</div>
+          <div className="pt-row3">
+            <label>Glass effects<select value={gp.glass} onChange={(e) => setD((x) => ({ ...x, glass: e.target.value as GlassPrefs['glass'] }))}>
+              <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select>
+              <span className="pt-field-hint">Auto uses Liquid Glass only on a hardware GPU; Off = flat translucent panels.{glassActive ? ` Now: ${glassActive === 'webgl2' ? 'glass' : 'flat'}.` : ''}</span></label>
+            <label>Chat layout<select value={d.layout === 'side' ? 'side' : 'stacked'} onChange={(e) => setD((x) => ({ ...x, layout: e.target.value as Settings['layout'] }))}>
+              <option value="stacked">Stacked (chat above terminal)</option><option value="side">Side by side</option></select></label>
+            <div className="pt-checks">
+              <label className="pt-check"><input type="checkbox" checked={gp.reduceMotion} onChange={(e) => setD((x) => ({ ...x, reduceMotion: e.target.checked }))} />Reduce motion<span className="pt-field-hint">Also on when the system asks for it.</span></label>
+              <label className="pt-check"><input type="checkbox" checked={gp.animatedBackdrop} onChange={(e) => setD((x) => ({ ...x, animatedBackdrop: e.target.checked }))} />Animated backdrop<span className="pt-field-hint">Keeps the GPU busy.</span></label>
+            </div>
+          </div>
+          <label className="pt-check"><input type="checkbox" checked={d.nanoComplete} onChange={(e) => set('nanoComplete', e.target.checked)} />Nano autocomplete<span className="pt-field-hint">VS Code-style suggestions while editing inside nano. Tab or Enter accepts.</span></label>
+          <label className="pt-check"><input type="checkbox" checked={d.shellIntegration} onChange={(e) => set('shellIntegration', e.target.checked)} />Shell integration<span className="pt-field-hint">Real exit codes and durations in command blocks (bash, zsh, fish). Applies to new terminal tabs.</span></label>
+          <label className="pt-check"><input type="checkbox" checked={d.projectContext} onChange={(e) => set('projectContext', e.target.checked)} />Project context<span className="pt-field-hint">Tell the agent about the project at the start of every turn.</span></label>
+          <label>Your instructions for the AI<textarea rows={5} value={d.instructions} spellCheck={false} onChange={(e) => set('instructions', e.target.value)} /></label>
+          <div className="pt-models">
+            <div className="pt-models-head"><span>Slash commands</span><button type="button" className="pt-btn small" onClick={() => set('snippets', [...snippets, { name: '', prompt: '' }])}>Add command</button></div>
+            {snippets.map((s, i) => (
+              <div key={i} className="pt-snippet">
+                <input placeholder="name" value={s.name} spellCheck={false} onChange={(e) => set('snippets', snippets.map((x, j) => (j === i ? { ...x, name: e.target.value.replace(/[^\w-]/g, '') } : x)))} />
+                <input placeholder="prompt — {diff} attaches the uncommitted diff" value={s.prompt} onChange={(e) => set('snippets', snippets.map((x, j) => (j === i ? { ...x, prompt: e.target.value } : x)))} />
+                <button type="button" className="pt-icon" aria-label="Remove command" onClick={() => set('snippets', snippets.filter((_, j) => j !== i))}>×</button>
+              </div>
+            ))}
+            <span className="pt-field-hint">Your own /commands: a name and a prompt. Saved with the rest of Settings.</span>
+          </div>
+          <div className="pt-about"><LogoMark size={40} /><div><b>Portal Terminal</b><span>Version {version ?? '0.4.0-dev'} · Liquid Glass UI</span></div></div>
+        </div>
+        <div className="pt-modal-actions">
+          <button className="pt-btn" onClick={onClose}>Cancel</button>
+          <button className="pt-btn solid" onClick={() => { onSave(d); onClose(); }}>Save</button>
+        </div>
+      </GlassPanel>
+    </>
+  );
+}
