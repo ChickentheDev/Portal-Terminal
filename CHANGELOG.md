@@ -86,22 +86,42 @@ after a clean worktree rebuild (see `bench/results/`).
   spawns a first (hidden, in Chat view) terminal tab, so "idle chat" memory is not
   comparable to v0.3.9 or to `?ui=dev1` App, which opens no PTY until Ctrl+Shift+T.
 
-### Perf (corrects the dev1 entry)
+### Perf (official same-session re-bench; details in bench/results/dev1.2-8fb706c.md)
+
 The 128.7 MB idle / 162 MB 4-tab PSS numbers in the dev1 entry were not reproducible
-with the app running alone. Timmy showed they were PSS sharing with another WebKit
-process on the box (a second WebKitGTK instance dropped the same process from ~170 MB
-PSS to ~123 MB). RSS matched. Honest standalone figures for 74bcf87, software GL,
-median of 5, app alone (Timmy's session):
+with the app running alone — they were PSS sharing with another WebKit process
+(confirmed again this session: idle PSS 184.1 MB alone, 132.9 MB with a second
+WebKitGTK instance; RSS unchanged). Honest standalone figures for 74bcf87 (Timmy,
+software GL, median of 5): idle **172 / 334** PSS/RSS vs v0.3.9 271 / 605 (**−37% PSS**);
+4 terminals **204 / 387** vs 309 / 686 (**−34% PSS**). 74bcf87's canvas auto-renderer
+on software GL *regressed* new-tab (0.152 vs 0.119 s), typing p95 (9–12 vs 3–5 ms)
+and flood-to-sentinel (`yes` 0.377 vs 0.208 s, `seq` 1.985 vs 1.396 s). Forcing DOM
+turned those into wins; dev1.2 makes DOM the software-GL default.
 
-- Idle chat, no terminal: **172 PSS / 334 RSS** vs v0.3.9 271 / 605 (**−37% PSS**).
-- 4 terminals: **204 PSS / 387 RSS** vs 309 / 686 (**−34% PSS**). With
-  `PORTAL_RENDERER=dom`, 4-tab PSS was 194 MB.
+Official table, 2026-12-05, America/New_York, same session, software GL, median of 5,
+dev1.2 running alone (0 other WebKit processes at start). Comparable column is Greg's
+`?ui=dev1` App (no PTY until Ctrl+Shift+T). The shipping PortalShell always spawns a
+first tab even in Chat view, so its idle PSS is higher (~223 MB) and is not in this
+table; see the results file.
 
-On software GL, 74bcf87's auto renderer picked canvas, which *regressed* flood and
-typing vs v0.3.9 (yes 200k 0.377 vs 0.208 s, seq 2M 1.985 vs 1.396 s, new tab 0.152
-vs 0.119 s, typing p95 9–12 vs 3–5 ms). Forcing DOM turned all of those into wins.
-dev1.2 defaults to DOM on software GL; the official same-session table is in
-`bench/results/` after the clean rebuild.
+| Metric | v0.3.9 | dev1.2 App (`?ui=dev1`, DOM) |
+|---|---|---|
+| Cold start → window mapped | 0.322 s | **0.134 s** |
+| Cold start → first prompt | 0.652 s (UI-ready + tab) | **0.765 s** (`startup_prompt.py`) |
+| Ctrl+Shift+T → prompt | 0.105 s | **0.091 s** |
+| Idle chat, PSS / RSS | 279.2 / 603.7 MB | **184.2 / 335.8 MB (−34% PSS)** |
+| 1 terminal PSS | 296.0 MB | **193.2 MB** |
+| 4 terminals PSS / RSS | 318.8 / 684.8 MB | **201.5 / 374.0 MB (−37% PSS)** |
+| After 2M-line flood PSS | 388.4 MB | **286.2 MB** |
+| `yes \| head 200000`, shell side | 0.105 s | **0.062 s** |
+| `seq 2M`, shell side | 1.225 s | **1.132 s** |
+| Typing median / p95 | 1.95 / 4.27 ms | 2.16 / **3.10 ms** |
+| Flood to sentinel, `yes` 200k / `seq` 2M | 0.214 / 1.441 s | **0.196 / 1.332 s** |
+| Packages | .deb 72.4 MiB; AppImage 104 MiB | **.deb 2.92 MiB; .rpm 2.93 MiB; AppImage 89.96 MiB** |
+
+Honest leftover vs v0.3.9: typing median is 0.21 ms higher. The 74bcf87 canvas
+regressions (new tab, typing p95, `yes` / `seq` flood) are gone. First-prompt uses
+different methods on the two apps, so it is not a clean win/loss.
 
 ### Not done (accepted or still open)
 - Single-instance lock and env token scrub were deliberately skipped (Sam's call).

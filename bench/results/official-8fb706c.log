@@ -1,0 +1,353 @@
+start Sat Dec  5 06:44:54 EST 2026 load 2.30 4.38 4.37 1/1027 345326
+webkit_procs 0
+{"t_window_s": 0.147, "t_ui_ready_s": 1.149, "idle_mem": {"rss_mb": 328.7, "pss_mb": 181.4, "procs": 3, "by_name": {"portal-terminal": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 5.243, "t_tab_prompt_s": 0.084, "t_ready_plus_tab_prompt_s": 1.233, "mem_1_tab": {"rss_mb": 354.9, "pss_mb": 193.5, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 373.8, "pss_mb": 202.3, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.109, "thr_seq_2m_shell_s": 1.032, "mem_after_flood": {"rss_mb": 464.9, "pss_mb": 293.2, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.017, "run": 0}
+{"t_window_s": 0.134, "t_ui_ready_s": 1.137, "idle_mem": {"rss_mb": 336.0, "pss_mb": 184.2, "procs": 3, "by_name": {"portal-terminal": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 5.26, "t_tab_prompt_s": 0.104, "t_ready_plus_tab_prompt_s": 1.241, "mem_1_tab": {"rss_mb": 354.7, "pss_mb": 192.1, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 374.0, "pss_mb": 201.5, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.037, "thr_seq_2m_shell_s": 1.256, "mem_after_flood": {"rss_mb": 456.0, "pss_mb": 283.0, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.026, "run": 1}
+{"t_window_s": 0.17, "t_ui_ready_s": 1.171, "idle_mem": {"rss_mb": 336.1, "pss_mb": 184.3, "procs": 3, "by_name": {"portal-terminal": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 5.3, "t_tab_prompt_s": 0.112, "t_ready_plus_tab_prompt_s": 1.283, "mem_1_tab": {"rss_mb": 355.7, "pss_mb": 193.2, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 373.8, "pss_mb": 201.3, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.059, "thr_seq_2m_shell_s": 1.111, "mem_after_flood": {"rss_mb": 456.3, "pss_mb": 283.5, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.014, "run": 2}
+{"t_window_s": 0.114, "t_ui_ready_s": 1.116, "idle_mem": {"rss_mb": 335.8, "pss_mb": 184.2, "procs": 3, "by_name": {"portal-terminal": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 5.218, "t_tab_prompt_s": 0.091, "t_ready_plus_tab_prompt_s": 1.207, "mem_1_tab": {"rss_mb": 355.7, "pss_mb": 193.2, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 374.1, "pss_mb": 201.6, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.062, "thr_seq_2m_shell_s": 1.442, "mem_after_flood": {"rss_mb": 459.0, "pss_mb": 286.2, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.012, "run": 3}
+{"t_window_s": 0.132, "t_ui_ready_s": 1.134, "idle_mem": {"rss_mb": 335.7, "pss_mb": 183.7, "procs": 3, "by_name": {"portal-terminal": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 5.243, "t_tab_prompt_s": 0.083, "t_ready_plus_tab_prompt_s": 1.217, "mem_1_tab": {"rss_mb": 355.2, "pss_mb": 192.3, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 374.3, "pss_mb": 201.3, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.112, "thr_seq_2m_shell_s": 1.132, "mem_after_flood": {"rss_mb": 464.1, "pss_mb": 290.6, "procs": 7, "by_name": {"portal-terminal": 1, "bash": 4, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.018, "run": 4}
+wrote /workspace/portal-qa/bench/results/generic-dev12-310448e-dev1ui-20261205-064629.json
+{
+ "post_flood_prompt_s": {
+  "median": 0.017,
+  "min": 0.012,
+  "max": 0.026,
+  "n": 5
+ },
+ "prompts_seen": {
+  "median": 4,
+  "min": 4,
+  "max": 4,
+  "n": 5
+ },
+ "run": {
+  "median": 2,
+  "min": 0,
+  "max": 4,
+  "n": 5
+ },
+ "t_first_prompt_s": {
+  "median": 5.243,
+  "min": 5.218,
+  "max": 5.3,
+  "n": 5
+ },
+ "t_ready_plus_tab_prompt_s": {
+  "median": 1.233,
+  "min": 1.207,
+  "max": 1.283,
+  "n": 5
+ },
+ "t_tab_prompt_s": {
+  "median": 0.091,
+  "min": 0.083,
+  "max": 0.112,
+  "n": 5
+ },
+ "t_ui_ready_s": {
+  "median": 1.137,
+  "min": 1.116,
+  "max": 1.171,
+  "n": 5
+ },
+ "t_window_s": {
+  "median": 0.134,
+  "min": 0.114,
+  "max": 0.17,
+  "n": 5
+ },
+ "thr_seq_2m_shell_s": {
+  "median": 1.132,
+  "min": 1.032,
+  "max": 1.442,
+  "n": 5
+ },
+ "thr_yes_200k_shell_s": {
+  "median": 0.062,
+  "min": 0.037,
+  "max": 0.112,
+  "n": 5
+ },
+ "idle_mem": {
+  "rss_mb_median": 335.8,
+  "pss_mb_median": 184.2,
+  "procs_median": 3,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_1_tab": {
+  "rss_mb_median": 355.2,
+  "pss_mb_median": 193.2,
+  "procs_median": 4,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 1,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_4_tabs": {
+  "rss_mb_median": 374.0,
+  "pss_mb_median": 201.5,
+  "procs_median": 7,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 4,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_after_flood": {
+  "rss_mb_median": 459.0,
+  "pss_mb_median": 286.2,
+  "procs_median": 7,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 4,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ }
+}
+mid1 Sat Dec  5 06:46:29 EST 2026 load 5.48 4.84 4.53 10/1241 350324
+{"t_window_s": 0.143, "t_ui_ready_s": 1.153, "idle_mem": {"rss_mb": 385.8, "pss_mb": 223.2, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 1.007, "t_tab_prompt_s": -4.158, "t_ready_plus_tab_prompt_s": -3.005, "mem_1_tab": {"rss_mb": 397.1, "pss_mb": 231.3, "procs": 5, "by_name": {"portal-terminal": 1, "bash": 2, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 428.7, "pss_mb": 252.9, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 5, "thr_yes_200k_shell_s": null, "thr_seq_2m_shell_s": 1.9, "mem_after_flood": {"rss_mb": 442.6, "pss_mb": 266.9, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.016, "run": 0}
+{"t_window_s": 0.116, "t_ui_ready_s": 1.119, "idle_mem": {"rss_mb": 386.6, "pss_mb": 223.6, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 0.848, "t_tab_prompt_s": -4.291, "t_ready_plus_tab_prompt_s": -3.172, "mem_1_tab": {"rss_mb": 399.4, "pss_mb": 233.1, "procs": 5, "by_name": {"portal-terminal": 1, "bash": 2, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 430.9, "pss_mb": 254.6, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 5, "thr_yes_200k_shell_s": 0.036, "thr_seq_2m_shell_s": 1.419, "mem_after_flood": {"rss_mb": 440.8, "pss_mb": 264.4, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.013, "run": 1}
+{"t_window_s": 0.118, "t_ui_ready_s": 1.121, "idle_mem": {"rss_mb": 384.5, "pss_mb": 221.7, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 0.919, "t_tab_prompt_s": -4.219, "t_ready_plus_tab_prompt_s": -3.098, "mem_1_tab": {"rss_mb": 400.2, "pss_mb": 234.0, "procs": 5, "by_name": {"portal-terminal": 1, "bash": 2, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 430.0, "pss_mb": 253.9, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 5, "thr_yes_200k_shell_s": 0.054, "thr_seq_2m_shell_s": 1.512, "mem_after_flood": {"rss_mb": 491.3, "pss_mb": 315.2, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.034, "run": 2}
+{"t_window_s": 0.12, "t_ui_ready_s": 1.129, "idle_mem": {"rss_mb": 385.4, "pss_mb": 222.7, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 0.926, "t_tab_prompt_s": -4.216, "t_ready_plus_tab_prompt_s": -3.087, "mem_1_tab": {"rss_mb": 397.5, "pss_mb": 231.4, "procs": 5, "by_name": {"portal-terminal": 1, "bash": 2, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 429.9, "pss_mb": 253.8, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 5, "thr_yes_200k_shell_s": 0.191, "thr_seq_2m_shell_s": 1.597, "mem_after_flood": {"rss_mb": 493.5, "pss_mb": 317.3, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.014, "run": 3}
+{"t_window_s": 0.193, "t_ui_ready_s": 1.198, "idle_mem": {"rss_mb": 391.0, "pss_mb": 228.2, "procs": 4, "by_name": {"portal-terminal": 1, "bash": 1, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "t_first_prompt_s": 1.108, "t_tab_prompt_s": -4.102, "t_ready_plus_tab_prompt_s": -2.904, "mem_1_tab": {"rss_mb": 398.7, "pss_mb": 232.5, "procs": 5, "by_name": {"portal-terminal": 1, "bash": 2, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "mem_4_tabs": {"rss_mb": 422.4, "pss_mb": 246.3, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "prompts_seen": 5, "thr_yes_200k_shell_s": 0.034, "thr_seq_2m_shell_s": null, "mem_after_flood": {"rss_mb": 492.1, "pss_mb": 316.0, "procs": 8, "by_name": {"portal-terminal": 1, "bash": 5, "WebKitWebProces": 1, "WebKitNetworkPr": 1}}, "post_flood_prompt_s": 0.014, "run": 4}
+wrote /workspace/portal-qa/bench/results/generic-dev12-310448e-shell-20261205-064807.json
+{
+ "post_flood_prompt_s": {
+  "median": 0.014,
+  "min": 0.013,
+  "max": 0.034,
+  "n": 5
+ },
+ "prompts_seen": {
+  "median": 5,
+  "min": 5,
+  "max": 5,
+  "n": 5
+ },
+ "run": {
+  "median": 2,
+  "min": 0,
+  "max": 4,
+  "n": 5
+ },
+ "t_first_prompt_s": {
+  "median": 0.926,
+  "min": 0.848,
+  "max": 1.108,
+  "n": 5
+ },
+ "t_ready_plus_tab_prompt_s": {
+  "median": -3.087,
+  "min": -3.172,
+  "max": -2.904,
+  "n": 5
+ },
+ "t_tab_prompt_s": {
+  "median": -4.216,
+  "min": -4.291,
+  "max": -4.102,
+  "n": 5
+ },
+ "t_ui_ready_s": {
+  "median": 1.129,
+  "min": 1.119,
+  "max": 1.198,
+  "n": 5
+ },
+ "t_window_s": {
+  "median": 0.12,
+  "min": 0.116,
+  "max": 0.193,
+  "n": 5
+ },
+ "thr_seq_2m_shell_s": {
+  "median": 1.554,
+  "min": 1.419,
+  "max": 1.9,
+  "n": 4
+ },
+ "thr_yes_200k_shell_s": {
+  "median": 0.045,
+  "min": 0.034,
+  "max": 0.191,
+  "n": 4
+ },
+ "idle_mem": {
+  "rss_mb_median": 385.8,
+  "pss_mb_median": 223.2,
+  "procs_median": 4,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 1,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_1_tab": {
+  "rss_mb_median": 398.7,
+  "pss_mb_median": 232.5,
+  "procs_median": 5,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 2,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_4_tabs": {
+  "rss_mb_median": 429.9,
+  "pss_mb_median": 253.8,
+  "procs_median": 8,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 5,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ },
+ "mem_after_flood": {
+  "rss_mb_median": 491.3,
+  "pss_mb_median": 315.2,
+  "procs_median": 8,
+  "by_name_last": {
+   "portal-terminal": 1,
+   "bash": 5,
+   "WebKitWebProces": 1,
+   "WebKitNetworkPr": 1
+  }
+ }
+}
+mid2 Sat Dec  5 06:48:07 EST 2026 load 7.91 5.88 4.94 10/1235 353461
+{"t_window_s": 0.401, "t_ui_ready_s": 0.731, "idle_mem": {"rss_mb": 603.8, "pss_mb": 274.7, "procs": 6, "by_name": {"electron": 6}}, "t_first_prompt_s": 4.896, "t_tab_prompt_s": 0.126, "t_ready_plus_tab_prompt_s": 0.857, "mem_1_tab": {"rss_mb": 630.0, "pss_mb": 289.8, "procs": 8, "by_name": {"electron": 6, "python3": 1, "bash": 1}}, "mem_4_tabs": {"rss_mb": 684.8, "pss_mb": 312.7, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.029, "thr_seq_2m_shell_s": 1.173, "mem_after_flood": {"rss_mb": 740.1, "pss_mb": 364.4, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "post_flood_prompt_s": 0.015, "cdp_note": "run latency_cdp.js separately for renderer-side numbers", "run": 0}
+{"t_window_s": 0.34, "t_ui_ready_s": 0.639, "idle_mem": {"rss_mb": 603.7, "pss_mb": 281.1, "procs": 6, "by_name": {"electron": 6}}, "t_first_prompt_s": 4.756, "t_tab_prompt_s": 0.098, "t_ready_plus_tab_prompt_s": 0.737, "mem_1_tab": {"rss_mb": 631.3, "pss_mb": 297.2, "procs": 8, "by_name": {"electron": 6, "python3": 1, "bash": 1}}, "mem_4_tabs": {"rss_mb": 686.4, "pss_mb": 320.0, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.113, "thr_seq_2m_shell_s": 1.162, "mem_after_flood": {"rss_mb": 768.7, "pss_mb": 399.5, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "post_flood_prompt_s": 0.014, "cdp_note": "run latency_cdp.js separately for renderer-side numbers", "run": 1}
+{"t_window_s": 0.32, "t_ui_ready_s": 0.516, "idle_mem": {"rss_mb": 606.0, "pss_mb": 280.4, "procs": 6, "by_name": {"electron": 6}}, "t_first_prompt_s": 4.638, "t_tab_prompt_s": 0.102, "t_ready_plus_tab_prompt_s": 0.618, "mem_1_tab": {"rss_mb": 632.3, "pss_mb": 296.0, "procs": 8, "by_name": {"electron": 6, "python3": 1, "bash": 1}}, "mem_4_tabs": {"rss_mb": 686.0, "pss_mb": 318.8, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.114, "thr_seq_2m_shell_s": 1.225, "mem_after_flood": {"rss_mb": 753.5, "pss_mb": 383.1, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "post_flood_prompt_s": 0.012, "cdp_note": "run latency_cdp.js separately for renderer-side numbers", "run": 2}
+{"t_window_s": 0.322, "t_ui_ready_s": 0.547, "idle_mem": {"rss_mb": 600.8, "pss_mb": 279.2, "procs": 6, "by_name": {"electron": 6}}, "t_first_prompt_s": 4.675, "t_tab_prompt_s": 0.105, "t_ready_plus_tab_prompt_s": 0.652, "mem_1_tab": {"rss_mb": 630.8, "pss_mb": 293.3, "procs": 8, "by_name": {"electron": 6, "python3": 1, "bash": 1}}, "mem_4_tabs": {"rss_mb": 684.3, "pss_mb": 319.6, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.105, "thr_seq_2m_shell_s": 1.257, "mem_after_flood": {"rss_mb": 756.2, "pss_mb": 388.4, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "post_flood_prompt_s": 0.012, "cdp_note": "run latency_cdp.js separately for renderer-side numbers", "run": 3}
+{"t_window_s": 0.306, "t_ui_ready_s": 0.524, "idle_mem": {"rss_mb": 601.0, "pss_mb": 278.6, "procs": 6, "by_name": {"electron": 6}}, "t_first_prompt_s": 4.651, "t_tab_prompt_s": 0.106, "t_ready_plus_tab_prompt_s": 0.63, "mem_1_tab": {"rss_mb": 630.5, "pss_mb": 296.0, "procs": 8, "by_name": {"electron": 6, "python3": 1, "bash": 1}}, "mem_4_tabs": {"rss_mb": 683.4, "pss_mb": 317.7, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "prompts_seen": 4, "thr_yes_200k_shell_s": 0.103, "thr_seq_2m_shell_s": 1.396, "mem_after_flood": {"rss_mb": 758.6, "pss_mb": 390.0, "procs": 14, "by_name": {"electron": 6, "python3": 4, "bash": 4}}, "post_flood_prompt_s": 0.012, "cdp_note": "run latency_cdp.js separately for renderer-side numbers", "run": 4}
+wrote /workspace/portal-qa/bench/results/electron-v039-310448e-session-20261205-064938.json
+{
+ "post_flood_prompt_s": {
+  "median": 0.012,
+  "min": 0.012,
+  "max": 0.015,
+  "n": 5
+ },
+ "prompts_seen": {
+  "median": 4,
+  "min": 4,
+  "max": 4,
+  "n": 5
+ },
+ "run": {
+  "median": 2,
+  "min": 0,
+  "max": 4,
+  "n": 5
+ },
+ "t_first_prompt_s": {
+  "median": 4.675,
+  "min": 4.638,
+  "max": 4.896,
+  "n": 5
+ },
+ "t_ready_plus_tab_prompt_s": {
+  "median": 0.652,
+  "min": 0.618,
+  "max": 0.857,
+  "n": 5
+ },
+ "t_tab_prompt_s": {
+  "median": 0.105,
+  "min": 0.098,
+  "max": 0.126,
+  "n": 5
+ },
+ "t_ui_ready_s": {
+  "median": 0.547,
+  "min": 0.516,
+  "max": 0.731,
+  "n": 5
+ },
+ "t_window_s": {
+  "median": 0.322,
+  "min": 0.306,
+  "max": 0.401,
+  "n": 5
+ },
+ "thr_seq_2m_shell_s": {
+  "median": 1.225,
+  "min": 1.162,
+  "max": 1.396,
+  "n": 5
+ },
+ "thr_yes_200k_shell_s": {
+  "median": 0.105,
+  "min": 0.029,
+  "max": 0.114,
+  "n": 5
+ },
+ "idle_mem": {
+  "rss_mb_median": 603.7,
+  "pss_mb_median": 279.2,
+  "procs_median": 6,
+  "by_name_last": {
+   "electron": 6
+  }
+ },
+ "mem_1_tab": {
+  "rss_mb_median": 630.8,
+  "pss_mb_median": 296.0,
+  "procs_median": 8,
+  "by_name_last": {
+   "electron": 6,
+   "python3": 1,
+   "bash": 1
+  }
+ },
+ "mem_4_tabs": {
+  "rss_mb_median": 684.8,
+  "pss_mb_median": 318.8,
+  "procs_median": 14,
+  "by_name_last": {
+   "electron": 6,
+   "python3": 4,
+   "bash": 4
+  }
+ },
+ "mem_after_flood": {
+  "rss_mb_median": 756.2,
+  "pss_mb_median": 388.4,
+  "procs_median": 14,
+  "by_name_last": {
+   "electron": 6,
+   "python3": 4,
+   "bash": 4
+  }
+ }
+}
+mid3 Sat Dec  5 06:49:39 EST 2026 load 3.44 5.12 4.77 1/1076 356391
+{"t_window_s": 0.145, "t_first_prompt_s": 0.809}
+{"t_window_s": 0.119, "t_first_prompt_s": 0.765}
+{"t_window_s": 0.121, "t_first_prompt_s": 0.758}
+{"t_window_s": 0.12, "t_first_prompt_s": 0.792}
+{"t_window_s": 0.119, "t_first_prompt_s": 0.735}
+t_window_s median 0.12 min 0.119 max 0.145 n 5
+t_first_prompt_s median 0.765 min 0.735 max 0.809 n 5
+mid4 Sat Dec  5 06:49:45 EST 2026 load 3.32 5.07 4.76 1/1078 356943
+{"t_window_s": 0.115, "t_first_prompt_s": 0.88}
+{"t_window_s": 0.119, "t_first_prompt_s": 0.935}
+{"t_window_s": 0.118, "t_first_prompt_s": 0.847}
+{"t_window_s": 0.14, "t_first_prompt_s": 1.006}
+{"t_window_s": 0.117, "t_first_prompt_s": 0.888}
+t_window_s median 0.118 min 0.115 max 0.14 n 5
+t_first_prompt_s median 0.888 min 0.847 max 1.006 n 5
+mid5 Sat Dec  5 06:49:53 EST 2026 load 3.05 4.98 4.73 3/1088 357499
+flood_ui_done Sat Dec  5 06:52:20 EST 2026 load 5.81 4.79 4.65 17/1225 360359
+flood_v039_done Sat Dec  5 06:54:48 EST 2026 load 6.25 5.46 4.93 12/1198 363534
+end Sat Dec  5 06:55:01 EST 2026 load 5.74 5.39 4.92 1/1057 363944

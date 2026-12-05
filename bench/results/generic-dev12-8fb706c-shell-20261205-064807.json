@@ -1,0 +1,395 @@
+{
+ "adapter": "generic",
+ "tag": "dev12-310448e-shell",
+ "when": "2026-12-05 06:48:07 EST",
+ "uptime": "7.91 5.88 4.94 10/1235 353459",
+ "nproc": 8,
+ "runs": [
+  {
+   "t_window_s": 0.143,
+   "t_ui_ready_s": 1.153,
+   "idle_mem": {
+    "rss_mb": 385.8,
+    "pss_mb": 223.2,
+    "procs": 4,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 1,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "t_first_prompt_s": 1.007,
+   "t_tab_prompt_s": -4.158,
+   "t_ready_plus_tab_prompt_s": -3.005,
+   "mem_1_tab": {
+    "rss_mb": 397.1,
+    "pss_mb": 231.3,
+    "procs": 5,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 2,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 428.7,
+    "pss_mb": 252.9,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "prompts_seen": 5,
+   "thr_yes_200k_shell_s": null,
+   "thr_seq_2m_shell_s": 1.9,
+   "mem_after_flood": {
+    "rss_mb": 442.6,
+    "pss_mb": 266.9,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "post_flood_prompt_s": 0.016,
+   "run": 0
+  },
+  {
+   "t_window_s": 0.116,
+   "t_ui_ready_s": 1.119,
+   "idle_mem": {
+    "rss_mb": 386.6,
+    "pss_mb": 223.6,
+    "procs": 4,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 1,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "t_first_prompt_s": 0.848,
+   "t_tab_prompt_s": -4.291,
+   "t_ready_plus_tab_prompt_s": -3.172,
+   "mem_1_tab": {
+    "rss_mb": 399.4,
+    "pss_mb": 233.1,
+    "procs": 5,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 2,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 430.9,
+    "pss_mb": 254.6,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "prompts_seen": 5,
+   "thr_yes_200k_shell_s": 0.036,
+   "thr_seq_2m_shell_s": 1.419,
+   "mem_after_flood": {
+    "rss_mb": 440.8,
+    "pss_mb": 264.4,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "post_flood_prompt_s": 0.013,
+   "run": 1
+  },
+  {
+   "t_window_s": 0.118,
+   "t_ui_ready_s": 1.121,
+   "idle_mem": {
+    "rss_mb": 384.5,
+    "pss_mb": 221.7,
+    "procs": 4,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 1,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "t_first_prompt_s": 0.919,
+   "t_tab_prompt_s": -4.219,
+   "t_ready_plus_tab_prompt_s": -3.098,
+   "mem_1_tab": {
+    "rss_mb": 400.2,
+    "pss_mb": 234.0,
+    "procs": 5,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 2,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 430.0,
+    "pss_mb": 253.9,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "prompts_seen": 5,
+   "thr_yes_200k_shell_s": 0.054,
+   "thr_seq_2m_shell_s": 1.512,
+   "mem_after_flood": {
+    "rss_mb": 491.3,
+    "pss_mb": 315.2,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "post_flood_prompt_s": 0.034,
+   "run": 2
+  },
+  {
+   "t_window_s": 0.12,
+   "t_ui_ready_s": 1.129,
+   "idle_mem": {
+    "rss_mb": 385.4,
+    "pss_mb": 222.7,
+    "procs": 4,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 1,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "t_first_prompt_s": 0.926,
+   "t_tab_prompt_s": -4.216,
+   "t_ready_plus_tab_prompt_s": -3.087,
+   "mem_1_tab": {
+    "rss_mb": 397.5,
+    "pss_mb": 231.4,
+    "procs": 5,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 2,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 429.9,
+    "pss_mb": 253.8,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "prompts_seen": 5,
+   "thr_yes_200k_shell_s": 0.191,
+   "thr_seq_2m_shell_s": 1.597,
+   "mem_after_flood": {
+    "rss_mb": 493.5,
+    "pss_mb": 317.3,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "post_flood_prompt_s": 0.014,
+   "run": 3
+  },
+  {
+   "t_window_s": 0.193,
+   "t_ui_ready_s": 1.198,
+   "idle_mem": {
+    "rss_mb": 391.0,
+    "pss_mb": 228.2,
+    "procs": 4,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 1,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "t_first_prompt_s": 1.108,
+   "t_tab_prompt_s": -4.102,
+   "t_ready_plus_tab_prompt_s": -2.904,
+   "mem_1_tab": {
+    "rss_mb": 398.7,
+    "pss_mb": 232.5,
+    "procs": 5,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 2,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 422.4,
+    "pss_mb": 246.3,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "prompts_seen": 5,
+   "thr_yes_200k_shell_s": 0.034,
+   "thr_seq_2m_shell_s": null,
+   "mem_after_flood": {
+    "rss_mb": 492.1,
+    "pss_mb": 316.0,
+    "procs": 8,
+    "by_name": {
+     "portal-terminal": 1,
+     "bash": 5,
+     "WebKitWebProces": 1,
+     "WebKitNetworkPr": 1
+    }
+   },
+   "post_flood_prompt_s": 0.014,
+   "run": 4
+  }
+ ],
+ "summary": {
+  "post_flood_prompt_s": {
+   "median": 0.014,
+   "min": 0.013,
+   "max": 0.034,
+   "n": 5
+  },
+  "prompts_seen": {
+   "median": 5,
+   "min": 5,
+   "max": 5,
+   "n": 5
+  },
+  "run": {
+   "median": 2,
+   "min": 0,
+   "max": 4,
+   "n": 5
+  },
+  "t_first_prompt_s": {
+   "median": 0.926,
+   "min": 0.848,
+   "max": 1.108,
+   "n": 5
+  },
+  "t_ready_plus_tab_prompt_s": {
+   "median": -3.087,
+   "min": -3.172,
+   "max": -2.904,
+   "n": 5
+  },
+  "t_tab_prompt_s": {
+   "median": -4.216,
+   "min": -4.291,
+   "max": -4.102,
+   "n": 5
+  },
+  "t_ui_ready_s": {
+   "median": 1.129,
+   "min": 1.119,
+   "max": 1.198,
+   "n": 5
+  },
+  "t_window_s": {
+   "median": 0.12,
+   "min": 0.116,
+   "max": 0.193,
+   "n": 5
+  },
+  "thr_seq_2m_shell_s": {
+   "median": 1.554,
+   "min": 1.419,
+   "max": 1.9,
+   "n": 4
+  },
+  "thr_yes_200k_shell_s": {
+   "median": 0.045,
+   "min": 0.034,
+   "max": 0.191,
+   "n": 4
+  },
+  "idle_mem": {
+   "rss_mb_median": 385.8,
+   "pss_mb_median": 223.2,
+   "procs_median": 4,
+   "by_name_last": {
+    "portal-terminal": 1,
+    "bash": 1,
+    "WebKitWebProces": 1,
+    "WebKitNetworkPr": 1
+   }
+  },
+  "mem_1_tab": {
+   "rss_mb_median": 398.7,
+   "pss_mb_median": 232.5,
+   "procs_median": 5,
+   "by_name_last": {
+    "portal-terminal": 1,
+    "bash": 2,
+    "WebKitWebProces": 1,
+    "WebKitNetworkPr": 1
+   }
+  },
+  "mem_4_tabs": {
+   "rss_mb_median": 429.9,
+   "pss_mb_median": 253.8,
+   "procs_median": 8,
+   "by_name_last": {
+    "portal-terminal": 1,
+    "bash": 5,
+    "WebKitWebProces": 1,
+    "WebKitNetworkPr": 1
+   }
+  },
+  "mem_after_flood": {
+   "rss_mb_median": 491.3,
+   "pss_mb_median": 315.2,
+   "procs_median": 8,
+   "by_name_last": {
+    "portal-terminal": 1,
+    "bash": 5,
+    "WebKitWebProces": 1,
+    "WebKitNetworkPr": 1
+   }
+  }
+ }
+}

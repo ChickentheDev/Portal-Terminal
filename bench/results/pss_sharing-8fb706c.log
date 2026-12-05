@@ -1,0 +1,2 @@
+instances=1 first-instance tree: {'rss_mb': 336.0, 'pss_mb': 184.1, 'uss_mb': 131.1}
+instances=2 first-instance tree: {'rss_mb': 333.7, 'pss_mb': 132.9, 'uss_mb': 67.0}
