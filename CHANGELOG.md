@@ -8,6 +8,8 @@ now the default UI. Official perf numbers for this tree are in the follow-up com
 after a clean worktree rebuild (see `bench/results/`).
 
 ### Added
+- Glass 0.1.5 sync (Brad, Timmy-passed `e991481`): tint coverage now lives in one constant
+  (`ui/src/glass/tint.ts`, `TINT_COVERAGE`) that the shader is generated from. No visual change from 0.1.4.
 - `chats_get` includes `pending: ChatEvent[]` (unresolved approval / diff cards) so
   reopening a chat restores them; the browser mock returns them.
 - Browser mock (`ui/src/api/mock.ts`): `chat_send` returns a plain `{onmessage}` object

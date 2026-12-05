@@ -12,4 +12,5 @@ export { Squircle, useSquircle, squirclePath, supportsCornerShape, cornerParams,
   useFocusRing, nativeCorner, FOCUS_RING_WIDTH, cornerShapeRadius } from './squircle';
 export { contrastRatio, parseCssColor, pickOnAccent, relativeLuminance, AA_TEXT } from './contrast';
 export type { SquircleOptions, SquircleProps, RadiusToken, SquircleRenderer } from './squircle';
-export { DEFAULT_CORNER_SMOOTHING, sdSquircle, effectiveSmoothing, squircleExponent, TINT_COVERAGE, tintCoverage } from './sdf';
+export { DEFAULT_CORNER_SMOOTHING, sdSquircle, effectiveSmoothing, squircleExponent } from './sdf';
+export { TINT_COVERAGE, TINT_COVERAGE_DEFINES, TINT_COVERAGE_GLSL, TINT_COVERAGE_GLSL_EXPR, TINT_COVERAGE_APPLY, tintCoverage, glslFloat } from './tint';
