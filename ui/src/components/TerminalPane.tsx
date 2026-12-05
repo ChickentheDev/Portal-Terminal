@@ -81,12 +81,18 @@ export function TerminalPane(p: Props) {
     // synchronously. Deferring the spawn by a macrotask means the first mount's
     // cleanup cancels it before any PTY exists (no double spawn); a late reply
     // after unmount is killed below (no leak).
+    let pendingAck = 0;
     const spawnTimer = window.setTimeout(() => createTerminal(
       { cols: term.cols, rows: term.rows, cwd: p.cwd ?? (p.settings.startDir || null) },
       {
         onData: (bytes) => {
           // Ack after xterm has parsed the frame -> backend flow control.
-          term.write(bytes, () => session?.ack(bytes.length));
+          // Bytes that arrive before createTerminal resolves must be counted
+          // and flushed once the session exists (early-ack gap).
+          term.write(bytes, () => {
+            if (session) session.ack(bytes.length);
+            else pendingAck += bytes.length;
+          });
         },
         onEvent: (ev) => {
           if (ev.type === 'osc') onOsc(ev.event);
@@ -99,6 +105,7 @@ export function TerminalPane(p: Props) {
     ).then((s) => {
       if (disposed) { void s.kill(); return; }
       session = s;
+      if (pendingAck) { s.ack(pendingAck); pendingAck = 0; }
       handle.current.session = s;
       term.onData((d) => s.write(d));
       term.onBinary((d) => s.writeBinary(d));
@@ -124,7 +131,14 @@ export function TerminalPane(p: Props) {
       ro.disconnect();
       if (session) void session.kill();
       handle.current = { session: null, xterm: null };
-      if (x.dispose) x.dispose(); else term.dispose();
+      // xterm 5.5 Viewport queues setTimeout(0) syncScrollArea in open();
+      // disposing in the same turn (StrictMode) throws on .dimensions.
+      const bundle = x;
+      const termToDispose = term;
+      setTimeout(() => {
+        try { if (bundle.dispose) bundle.dispose(); else termToDispose.dispose(); }
+        catch { /* already gone */ }
+      }, 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

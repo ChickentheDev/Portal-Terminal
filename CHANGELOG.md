@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.4.0-dev1.1 — 2026-12-05
+
+Follow-up on dev1 for Brad's integration and for macOS (now in scope alongside Linux; Windows is out).
+
+### Added
+- Sam's confirmed v0.3.9 app icon, regenerated with `npx tauri icon` (including `icon.icns` for macOS).
+- Planned dev3/dev4 TypeScript types and in-browser mocks (no Rust yet): `chats_list`, `chats_create`,
+  `chat_send({chatId, text, attachments?})` → `Channel<ChatEvent>` (`stream|message|approval|running|done|error|context|fallback`),
+  `chat_stop({chatId})`, `tool_decide({id, decision: 'approve'|'deny', remember?})`,
+  `git_status({cwd})` → `{branch, ahead, behind, dirty, files}`. See ARCHITECTURE.md §3 and `ui/src/api/types.ts`.
+
+### Fixed
+- StrictMode: xterm 5.5 dispose is deferred one tick so the Viewport `setTimeout(0)` from `open()`
+  does not throw on `.dimensions`.
+- Early-ack gap: PTY frames that arrived before `term_create` resolved were never acked
+  (`session?.ack` was a no-op). Unacked bytes are now accumulated and flushed when the session exists.
+
+### Changed
+- Platforms: Linux and macOS are in scope; Windows is out. Linux-only paths (bundle targets, benches,
+  `hardware_gl` probe, data-dir docs) are listed in ARCHITECTURE.md §8; not all are fixed yet.
+  Default shell resolution already follows `$SHELL`, so macOS launches zsh.
+
 ## v0.4.0-dev1 — 2026-12-05
 
 First milestone of the Tauri 2 + Rust + React rewrite. Core terminal only; chat/AI is a placeholder until dev4.

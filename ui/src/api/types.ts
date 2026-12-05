@@ -116,4 +116,76 @@ export interface Commands {
   term_list: [Record<string, never>, SessionId[]];
   /** Page zoom factor, clamped 0.25..5; returns the applied factor. */
   ui_set_zoom: [{ factor: number }, number];
+
+  // ---- planned (types + UI mocks only; Rust in dev3/dev4) ----
+  chats_list: [Record<string, never>, ChatSummary[]];
+  chats_create: [{ title?: string }, ChatSummary];
+  /** IPC takes `onEvent: Channel<ChatEvent>`; the TS wrapper returns that channel. */
+  chat_send: [{ chatId: ChatId; text: string; attachments?: ChatAttachment[]; onEvent: unknown }, void];
+  chat_stop: [{ chatId: ChatId }, void];
+  tool_decide: [ToolDecideArgs, void];
+  git_status: [{ cwd: string }, GitStatus];
+}
+
+// ---------------------------------------------------------------------------
+// Planned dev3/dev4 types (no Rust yet). Shapes Brad can mock against.
+// ---------------------------------------------------------------------------
+
+/** Chat id (stable string, e.g. a UUID or `chat-<n>`). */
+export type ChatId = string;
+
+/** Tool-call / approval id, unique per pending card. */
+export type ToolId = string;
+
+export interface ChatSummary {
+  id: ChatId;
+  title: string;
+  /** Epoch milliseconds. */
+  updatedAt: number;
+}
+
+export interface ChatAttachment {
+  name: string;
+  mime?: string;
+  /** Optional inline payload (data URL or base64). */
+  data?: string;
+}
+
+export type DiffLineKind = '@' | '+' | '-' | ' ';
+export interface DiffLine { t: DiffLineKind; s: string }
+
+/** Assistant/user/command messages on the chat transcript (id is UI-assigned). */
+export type ChatMessage =
+  | { role: 'user'; text: string; context?: string }
+  | { role: 'ai'; text: string; code?: string; working?: boolean; thinking?: string }
+  | { role: 'cmd'; command: string; code: number | null; ms: number; output?: string };
+
+/** Events on the `chat_send` Channel, in stream order. */
+export type ChatEvent =
+  | { type: 'context'; text: string }
+  | { type: 'stream'; delta: string }
+  | { type: 'message'; message: ChatMessage }
+  | { type: 'approval'; id: ToolId; kind: 'command'; command: string }
+  | { type: 'approval'; id: ToolId; kind: 'edit' | 'write'; path: string; lines: DiffLine[] }
+  | { type: 'running'; command: string | null }
+  | { type: 'fallback'; model: string }
+  | { type: 'error'; message: string }
+  | { type: 'done' };
+
+export type ToolDecision = 'approve' | 'deny';
+export interface ToolDecideArgs {
+  id: ToolId;
+  decision: ToolDecision;
+  remember?: boolean;
+}
+
+export type GitFileStatus = 'M' | 'A' | 'D' | 'R' | '?';
+export interface GitFile { path: string; status: GitFileStatus }
+/** `dirty` is the number of changed files (`files.length`). */
+export interface GitStatus {
+  branch: string;
+  ahead: number;
+  behind: number;
+  dirty: number;
+  files: GitFile[];
 }

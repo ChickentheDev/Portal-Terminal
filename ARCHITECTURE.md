@@ -3,6 +3,11 @@
 v0.3.9 was Electron + vanilla JS + a Python PTY bridge. v0.4 is **Tauri 2 (Rust) + React/TypeScript/Vite**.
 The UI holds no secrets and makes no network calls; everything privileged runs in Rust.
 
+**Platforms:** Linux and macOS are in scope. Windows is out (`PtyManager::spawn` returns a
+clear error; no ConPTY work is planned). On macOS the default login shell is zsh; resolution
+is still requested shell → settings.shell → `$SHELL` → `/bin/bash` (which exists on both, but
+`$SHELL` is what actually picks zsh). See §8 for Linux-only paths not yet ported.
+
 ## 1. Layout
 
 ```
@@ -14,13 +19,13 @@ crates/portal-core/        pure Rust, no GUI deps: unit + integration tests run 
   src/settings.rs          v0.3.9 settings.json schema + clamps, unknown keys kept, apply_patch, atomic save
   src/session.rs           session.json parse/sanitize (tab restore, dev2 wiring)
   src/safety.rs            run_command blocklist (fancy-regex), legacy + fixed lists (dev4 wiring)
-  src/paths.rs             data dir = $PORTAL_DATA_DIR or ~/.config/Portal Terminal (same as v0.3.9)
+  src/paths.rs             data dir = $PORTAL_DATA_DIR or dirs::config_dir()/Portal Terminal
   tests/                   pty_sessions.rs (real PTYs), safety_golden.rs (Timmy's vectors)
   examples/pty_throughput.rs  headless throughput bench
 src-tauri/                 thin adapter: Tauri commands/channels -> portal-core
   src/main.rs              AppState, plugins, page-load reaping, exit cleanup
   src/commands.rs          every #[tauri::command]
-  tauri.conf.json          window, CSP, bundle (deb/rpm/AppImage), resources
+  tauri.conf.json          window, CSP, bundle (deb/rpm/AppImage today; dmg/app still to add), resources
 shell-integration/         bash-init.sh, bash.sh, zsh.sh, fish.fish (verbatim from v0.3.9), bundled as a resource
 ui/                        React 18 + Vite 6 + TS 5.6
   src/api/                 THE contract: types.ts (TS mirror of Rust), terminal.ts, app.ts, transport.ts, mock.ts
@@ -65,7 +70,8 @@ UI: term.write(Uint8Array, () => term_ack(bytes))
   navigation** (`on_page_load` Started), which fixes v0.3.9's reload leak (B-01).
 - **Env**: v0.3.9 scrub (npm_*, INIT_CWD, NODE, ELECTRON_*), TERM=xterm-256color, COLORTERM=truecolor,
   PORTAL_SHELL_INTEGRATION/PORTAL_INTEGRATION_DIR when integration is on.
-- **Shells**: requested shell if it exists, else settings.shell, else $SHELL, else /bin/sh. bash gets
+- **Shells**: requested shell if it exists, else settings.shell, else $SHELL, else `/bin/bash`.
+  `$SHELL` is `/bin/zsh` on a default macOS install, so zsh is what actually launches there. bash gets
   `--rcfile bash-init.sh -i` (sources ~/.bashrc first), zsh a temp ZDOTDIR that symlinks the user's
   dotfiles (deleted when the session ends), fish `--init-command`. Unknown shells run `-i` and the UI
   falls back to the keystroke tracker (dev2).
@@ -101,11 +107,41 @@ nanoComplete, shellIntegration, projectContext, fallbackEnabled, fallback) plus 
 **`layout: 'stacked' | 'side'`** (default stacked) and **`glass: 'auto' | 'on' | 'off'`** (default auto).
 Unknown keys survive a round trip.
 
-Later milestones (names fixed now so Brad can mock them): dev2 `session_get/session_set`,
-`defaults_get`, `term_search` stays in xterm; dev3 `git_status/git_diff/git_pr`, `files_list/files_read/
-file_read_text`, dialog pickers; dev4 `chats_*`, `chat_send` (returns a `Channel<ChatEvent>` stream:
-`stream|message|approval|running|done|error|context|fallback`), `chat_stop`, `tool_decide`,
-`auto_get/auto_set`, `ollama_status/models/pull(Channel<PullProgress>)/delete`, `models_agents`.
+Later milestones (names and TypeScript types are fixed now so Brad can mock them; Rust is not
+wired yet, mocks live in `ui/src/api/mock.ts`, wrappers in `ui/src/api/chats.ts`):
+
+dev2: `session_get/session_set`, `defaults_get`; `term_search` stays in xterm.
+
+dev3:
+
+| Command | Args | Returns |
+|---|---|---|
+| `git_status` | `{cwd}` | `{branch, ahead, behind, dirty, files: [{path, status}]}` where `status` is `M`/`A`/`D`/`R`/`?` (`dirty` is the changed-file count) |
+| `git_diff` / `git_pr` | (still TBD) | |
+| `files_list` / `files_read` / `file_read_text` | | |
+| dialog pickers | | |
+
+dev4:
+
+| Command | Args | Returns |
+|---|---|---|
+| `chats_list` | - | `ChatSummary[]` (`{id, title, updatedAt}`) |
+| `chats_create` | `{title?}` | `ChatSummary` |
+| `chat_send` | `{chatId, text, attachments?, onEvent: Channel<ChatEvent>}` | `void` (stream started). The TS wrapper `chatSend(...)` returns the `Channel<ChatEvent>`. |
+| `chat_stop` | `{chatId}` | `void` |
+| `tool_decide` | `{id, decision: 'approve' or 'deny', remember?: boolean}` | `void` |
+| `auto_get` / `auto_set` | | |
+| `ollama_status` / `models` / `pull(Channel<PullProgress>)` / `delete` | | |
+| `models_agents` | | |
+
+`ChatEvent` (in stream order):
+`{type:'context', text}` · `{type:'stream', delta}` · `{type:'message', message: ChatMessage}` ·
+`{type:'approval', id, kind:'command', command}` · `{type:'approval', id, kind:'edit' or 'write', path, lines}` ·
+`{type:'running', command: string|null}` · `{type:'fallback', model}` · `{type:'error', message}` · `{type:'done'}`.
+
+`ChatMessage` = `{role:'user'|'ai', text, ...}` or `{role:'cmd', command, code, ms, output?}`.
+`ChatAttachment` = `{name, mime?, data?}`.
+
 Mapping from every v0.3.9 channel: PARITY.md "IPC map".
 
 ## 4. UI terminal layer (ui/src/terminal/xterm.ts)
@@ -121,7 +157,11 @@ Versions: @xterm/xterm 5.5.0, addon-webgl 0.18.0, addon-canvas 0.7.0, addon-fit 
   `preserveDrawingBuffer` is false); returns a disposer, or `null` on the DOM renderer. `refresh()`
   forces a repaint (and a copy). Copies happen only while a mirror is attached.
 - StrictMode: `TerminalPane` defers `term_create` by one macrotask, so the dev double mount
-  cancels the first spawn; a reply that lands after unmount is killed. `main.tsx` uses StrictMode.
+  cancels the first spawn; a reply that lands after unmount is killed. xterm dispose is also
+  deferred one tick (`createXterm` and the pane cleanup) so xterm 5.5's Viewport `setTimeout(0)`
+  from `open()` does not throw on `.dimensions`. Frames that arrive before the session exists
+  accumulate an unacked byte count and flush it once `term_create` resolves (early-ack gap).
+  `main.tsx` uses StrictMode.
 - Shortcuts in the capture phase (beat xterm like Electron's menu accelerators did): Ctrl+Shift+T,
   Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (zoom level n, factor 1.2^n, persisted), Ctrl+Shift+R reload.
   In-terminal (xterm key handler): Ctrl+`, Ctrl+Shift+W, Ctrl+Shift+C/V, Ctrl+C with selection, right-click.
@@ -161,3 +201,31 @@ Strict CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost`), no remote content, no secrets, capabilities
 limited to `core:default` for the main window, WebKit sandbox kept on. The agent safety filter is a blocklist
 (approval prompt is the real control).
+
+## 8. Platforms and Linux-only paths
+
+Linux and macOS are in scope; Windows is out. The items below are Linux-only or Linux-centric
+today. They do not all need to be fixed in this milestone; this is the punch list.
+
+- **Bundle targets** (`src-tauri/tauri.conf.json`): only `appimage`, `deb`, `rpm`. No `dmg`/`app`
+  (or macOS entitlements / signing) yet. Roadmap packaging should add those.
+- **README / setup**: build instructions list Debian WebKitGTK apt packages. macOS needs Xcode
+  Command Line Tools and uses WKWebView, not webkit2gtk.
+- **Data directory docs** talk about `~/.config/Portal Terminal/`. The code uses
+  `dirs::config_dir()`, which is correct on both: Linux `~/.config/Portal Terminal`, macOS
+  `~/Library/Application Support/Portal Terminal`. `$PORTAL_DATA_DIR` overrides either.
+- **Last-resort shell** is `/bin/bash` (exists on macOS as Bash 3.2). Fine as a fallback because
+  `$SHELL` is normally `/bin/zsh` on macOS. The zsh integration (temp `ZDOTDIR`) is already
+  implemented; it has been unit-tested, not yet run on a real Mac.
+- **`hardware_gl()`** (`src-tauri/src/commands.rs`): probes `/dev/dri/renderD*` on Linux; on any
+  other OS it returns `true` (unless `LIBGL_ALWAYS_SOFTWARE` is set, which is a Mesa/Linux env).
+  Software GL on a macOS VM will not be detected the same way.
+- **ARCHITECTURE §6 / WebKitGTK notes**: Linux webview only. macOS will use WKWebView (different
+  clipboard, CSP, and GL-renderer behaviour; `WEBKIT_DISABLE_DMABUF_RENDERER` / `GDK_BACKEND` do
+  not apply).
+- **Bench harness** (`bench/`, `bench/qa/bench.py`, `launch-shot.sh`): Xvfb + xdotool + `/proc`
+  PSS. Needs a macOS equivalent (no xdotool, different memory accounting) before Timmy can run
+  the same numbers on a Mac.
+- **Shortcuts in the README** are written as Ctrl+… The UI already treats Meta the same as Ctrl
+  (`ctrlKey || metaKey`) and xterm is created with `macOptionIsMeta: true`. Docs should mention ⌘.
+- **P-055 / Windows**: `#[cfg(windows)]` in `pty.rs` already refuses to spawn. Leave it.

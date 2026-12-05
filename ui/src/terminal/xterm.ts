@@ -178,7 +178,9 @@ export function createXterm(host: HTMLElement, o: XtermOptions): XtermBundle {
     disposed = true; mirror = null;
     renderSub.dispose();
     dropWebgl();
-    term.dispose();
+    // xterm 5.5 Viewport queues setTimeout(0) syncScrollArea in open();
+    // disposing in the same turn (React StrictMode) throws on .dimensions.
+    setTimeout(() => { try { term.dispose(); } catch { /* already gone */ } }, 0);
   };
 
   return { term, fit, search, renderer: () => kind, setVisible, mirrorTo, refresh, dispose };
