@@ -3,7 +3,7 @@
 A terminal with a local-AI (Ollama) agent. v0.3.9 was Electron; v0.4 is **Tauri 2 + Rust + React/TypeScript**,
 built to be much faster and smaller while keeping every v0.3.9 feature (tracked in [PARITY.md](PARITY.md)).
 
-Current milestone: **v0.4.0-dev1.2** (core terminal + PortalShell / glass 0.1.4). See [CHANGELOG.md](CHANGELOG.md).
+Current milestone: **v0.4.0-dev1.2** (core terminal + PortalShell, **glass 0.1.4 sync**). See [CHANGELOG.md](CHANGELOG.md).
 
 **Platforms:** Linux and macOS. Windows is out of scope.
 
@@ -65,10 +65,15 @@ Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
 Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?ui=dev1`
 to the page URL for Greg's App, which is what the benches use.
 
+**Glass 0.1.4 sync** (`ui/src/glass/`, verbatim from portal-glass): a shared `FocusRing` layer
+(`useFocusRing` / `focusRing`) on sidebar search, chat rename, chat title, the command
+palette, the composer, and terminal search. Text and icons on orange fills use `--on-accent`
+(near-black `#0A0A0A` on brand orange, **7:1+**; white on that orange was 2.6:1).
+
 ## Roadmap
 | Milestone | Scope |
 |---|---|
-| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass, safety filter, clipboard plugin, perf baseline |
+| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.4 (FocusRing, --on-accent 7:1+), safety filter, clipboard plugin, perf baseline |
 | dev2 | Terminal features: split panes, search, blocks rail, nano autocomplete, tab/session restore, settings UI, typing-latency probe |
 | dev3 | Project tools: git chip/diff/PR helpers (git2), file tree (notify), folder pickers |
 | dev4 | AI: Ollama chat streaming, agent tools + approvals + safety filter, model manager, fallback chain, slash commands, chats |

@@ -17,10 +17,14 @@ after a clean worktree rebuild (see `bench/results/`).
   golden test, plus wrapper and perf tests in `tests/safety_golden.rs`.
 - `tauri-plugin-clipboard-manager` with a minimal capability
   (`clipboard-manager:allow-read-text` / `allow-write-text`).
-- Brad's PortalShell + glass 0.1.2 mounted by default (`?ui=dev1` keeps Greg's App for
-  benches). Glass 0.1.3: `--on-accent` contrast, squircle click clipping, `forceSvg`,
-  pending cards on reopen. Glass 0.1.4: shared focus-ring layer (N-12) for search,
-  palette, composer, rename and terminal search.
+- Brad's PortalShell mounted by default (`?ui=dev1` keeps Greg's App for benches),
+  with a **glass 0.1.2–0.1.4 sync** (`ui/src/glass/` is a verbatim copy of portal-glass).
+- Glass 0.1.3: `--on-accent` text and icons on orange fills (near-black `#0A0A0A` on brand
+  orange, **7:1+**; white was 2.6:1 and failed WCAG AA), squircle click clipping, `forceSvg`,
+  pending cards on reopen.
+- **Glass 0.1.4 sync:** shared `FocusRing` layer (`useFocusRing` / `focusRing` on `GlassPanel`)
+  on sidebar search, chat rename, chat title, command palette, composer, and terminal
+  search (N-12 / WCAG 2.4.7).
 
 ### Fixed
 - **M1:** With no hardware GL the xterm renderer is DOM, not canvas. WebGL is used only
