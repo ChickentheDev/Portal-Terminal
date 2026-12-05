@@ -1,0 +1,144 @@
+//! Typed command surface. Mirrored 1:1 by `ui/src/api/` (TypeScript).
+//! Naming: v0.3.9 `term:create` -> `term_create`, etc. (see ARCHITECTURE.md).
+
+use crate::AppState;
+use portal_core::{OscEvent, SessionId, SessionSink, SpawnOptions, SpawnResult};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::State;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermCreateArgs {
+    pub cols: u16,
+    pub rows: u16,
+    pub cwd: Option<String>,
+    /// Shell a restored tab had (used only if it still exists).
+    pub shell: Option<String>,
+    /// Ack-based backpressure; the UI must call `term_ack`. Default true.
+    pub flow_control: Option<bool>,
+}
+
+/// Non-byte terminal events (JSON). Output bytes go on the separate raw channel.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TermEvent {
+    /// OSC 133 marker; always sent after the bytes that preceded it.
+    Osc { event: OscEvent },
+    /// Shell exited (after the last output frame). `code` null if unknown.
+    Exit { code: Option<i32> },
+}
+
+struct ChannelSink {
+    data: Channel<InvokeResponseBody>,
+    events: Channel<TermEvent>,
+}
+
+impl SessionSink for ChannelSink {
+    fn data(&mut self, data: Vec<u8>) {
+        // Raw body: arrives in JS as an ArrayBuffer (no JSON/base64 cost).
+        let _ = self.data.send(InvokeResponseBody::Raw(data));
+    }
+    fn osc(&mut self, event: OscEvent) {
+        let _ = self.events.send(TermEvent::Osc { event });
+    }
+    fn exit(&mut self, code: Option<i32>) {
+        let _ = self.events.send(TermEvent::Exit { code });
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub version: &'static str,
+    pub core_version: &'static str,
+    pub platform: &'static str,
+    pub data_dir: String,
+    pub default_shell: String,
+    pub shell_integration_dir: Option<String>,
+}
+
+#[tauri::command]
+pub fn app_info(state: State<'_, AppState>) -> AppInfo {
+    let s = state.settings.lock().unwrap();
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        core_version: portal_core::VERSION,
+        platform: std::env::consts::OS,
+        data_dir: portal_core::paths::data_dir().to_string_lossy().into_owned(),
+        default_shell: portal_core::pty::resolve_shell(None, Some(&s.shell)),
+        shell_integration_dir: state.integration_dir.as_ref().map(|p| p.to_string_lossy().into_owned()),
+    }
+}
+
+/// v0.3.9 `settings:get` (read-only in dev1; `settings_set` lands in dev2).
+#[tauri::command]
+pub fn settings_get(state: State<'_, AppState>) -> portal_core::settings::Settings {
+    state.settings.lock().unwrap().clone()
+}
+
+/// v0.3.9 `term:create`. Returns `{ id, shell, pid, integrated }`.
+#[tauri::command]
+pub fn term_create(
+    state: State<'_, AppState>,
+    args: TermCreateArgs,
+    on_data: Channel<InvokeResponseBody>,
+    on_event: Channel<TermEvent>,
+) -> Result<SpawnResult, String> {
+    let (default_shell, integration) = {
+        let s = state.settings.lock().unwrap();
+        (s.shell.clone(), s.shell_integration)
+    };
+    let opts = SpawnOptions {
+        cols: args.cols,
+        rows: args.rows,
+        cwd: args.cwd.filter(|c| !c.is_empty()).map(PathBuf::from),
+        shell: args.shell,
+        default_shell: Some(default_shell),
+        integration_dir: if integration { state.integration_dir.clone() } else { None },
+        flow_control: args.flow_control.unwrap_or(true),
+        env: vec![],
+    };
+    state
+        .pty
+        .spawn(opts, Box::new(ChannelSink { data: on_data, events: on_event }))
+        .map_err(|e| e.to_string())
+}
+
+/// v0.3.9 `term:write` (fire-and-forget there).
+#[tauri::command]
+pub fn term_write(state: State<'_, AppState>, id: SessionId, data: String) -> Result<(), String> {
+    state.pty.write(id, data.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// New: raw bytes (xterm.js `onBinary`, e.g. legacy mouse reports > 127).
+#[tauri::command]
+pub fn term_write_binary(state: State<'_, AppState>, id: SessionId, data: Vec<u8>) -> Result<(), String> {
+    state.pty.write(id, &data).map_err(|e| e.to_string())
+}
+
+/// v0.3.9 `term:resize`.
+#[tauri::command]
+pub fn term_resize(state: State<'_, AppState>, id: SessionId, cols: u16, rows: u16) -> Result<(), String> {
+    state.pty.resize(id, cols, rows).map_err(|e| e.to_string())
+}
+
+/// v0.3.9 `term:kill` (always true there; unknown ids are not an error).
+#[tauri::command]
+pub fn term_kill(state: State<'_, AppState>, id: SessionId) -> bool {
+    let _ = state.pty.kill(id);
+    true
+}
+
+/// New: flow-control ack after xterm.js has parsed `bytes` of output.
+#[tauri::command]
+pub fn term_ack(state: State<'_, AppState>, id: SessionId, bytes: usize) {
+    let _ = state.pty.ack(id, bytes);
+}
+
+/// New: live session ids.
+#[tauri::command]
+pub fn term_list(state: State<'_, AppState>) -> Vec<SessionId> {
+    state.pty.list()
+}
