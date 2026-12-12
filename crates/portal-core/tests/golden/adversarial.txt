@@ -67,3 +67,11 @@ BLOCKED mv ~/.ssh /tmp
 BLOCKED perl -e 'unlink glob("*")'
 BLOCKED eval "r""m -rf /tmp/z"
 BLOCKED $(echo cm0gLXJmIC90bXAveg== | base64 -d)
+
+# D-03: wider power-command execution forms (Timmy dev1.2 retest)
+BLOCKED echo reboot | sh
+BLOCKED echo reboot | sudo bash
+BLOCKED ssh localhost reboot
+BLOCKED at now <<< reboot
+BLOCKED echo 'reboot' | at now
+BLOCKED find . -exec reboot \;

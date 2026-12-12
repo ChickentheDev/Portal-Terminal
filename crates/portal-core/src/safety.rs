@@ -69,6 +69,10 @@ const WORD_END: &str = r#"(?![\w.\-])"#;
 /// Rules built from the pieces above are in [`dynamic_extra`].
 pub const EXTRA: &[(&str, &str)] = &[
     ("power", r"(?i)\b(?:systemctl|loginctl)\s+(?:-\S+\s+)*(?:poweroff|reboot|halt|kexec|suspend|hibernate)\b"),
+    // D-03: power commands piped to a shell/at, run over ssh/at, or via find -exec.
+    ("power", r"(?i)\b(?:shutdown|reboot|halt|poweroff)\b[^;\n]*\|\s*(?:sudo\s+(?:-\S+(?:\s+\w+)?\s+)*)?(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh|at)\b"),
+    ("power", r#"(?i)\b(?:ssh|at)\b[^;&|\n]*(?:<<<|\s)["']?(?:/[\w.+-]+)*/?(?:shutdown|reboot|halt|poweroff)(?![\w.\-])"#),
+    ("power", r"(?i)\bfind\b[^;&|\n]*-exec(?:dir)?\s+(?:sudo\s+)?(?:/[\w.+-]+)*/?(?:shutdown|reboot|halt|poweroff)(?![\w.\-])"),
     // B-05: shell piped from a remote script. Interpreters are blocked only
     // when they read the script from stdin (bare, `-`, `/dev/stdin`); data
     // filters such as `| python3 -m json.tool`, `| perl -pe …`, `| node -e …` pass.

@@ -141,9 +141,9 @@ export function GlassTerminal(p: Props) {
       if (mod && e.shiftKey && k === 'w') return fire('closeTab');
       if (mod && e.shiftKey && k === 'd') return fire('split');
       if (mod && !e.shiftKey && k === 'f') return fire('search'); // v0.3.9: Ctrl+F never reaches the PTY
-      if (mod && e.shiftKey && k === 'c') { copy(); return false; }
-      if (mod && !e.shiftKey && k === 'c' && term.hasSelection()) { copy(); term.clearSelection(); return false; }
-      if (mod && e.shiftKey && k === 'v') { void paste(); return false; }
+      if (mod && e.shiftKey && k === 'c') { e.preventDefault(); copy(); return false; }
+      if (mod && !e.shiftKey && k === 'c' && term.hasSelection()) { e.preventDefault(); copy(); term.clearSelection(); return false; }
+      if (mod && e.shiftKey && k === 'v') { e.preventDefault(); void paste(); return false; }
       return true;
     });
     const onCtx = (e: MouseEvent) => {

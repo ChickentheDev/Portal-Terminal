@@ -7,7 +7,9 @@
 - **Split panes inherit cwd & focused close:** splitting a terminal (`Ctrl+Shift+D`) opens the right pane in the focused pane's live working directory and shell. `Ctrl+Shift+W` closes the focused pane when split, or the tab when single.
 
 ### Fixed
-- **Clipboard across PortalShell:** `GlassTerminal` (Ctrl+Shift+C / Ctrl+C selection / Ctrl+Shift+V / right-click), Blocks Copy, Chat Copy, and `ChatCards` now all use `tauri-plugin-clipboard-manager` (`readClipboardText` / `writeClipboardText`) instead of `navigator.clipboard`, fixing WebKitGTK copy/paste.
+- **Clipboard across PortalShell (D-01):** `GlassTerminal` (Ctrl+Shift+C / Ctrl+C selection / Ctrl+Shift+V / right-click), Blocks Copy, Chat Copy, and `ChatCards` now use `tauri-plugin-clipboard-manager` (`readClipboardText` / `writeClipboardText`) instead of `navigator.clipboard`, and `GlassTerminal` calls `e.preventDefault()` on Ctrl+Shift+C / Ctrl+C (selection) / Ctrl+Shift+V so WebKitGTK no longer double-pastes.
+- **Safety filter wider power-command forms (D-03):** blocks `echo reboot | sh`, `echo reboot | sudo bash`, `ssh localhost reboot`, `at now <<< reboot`, `echo 'reboot' | at now`, and `find … -exec reboot` (pinned in `tests/golden/adversarial.txt`).
+- **Docs (D-04):** recorded Timmy's verified PortalShell PSS numbers (software GL, median of 5): 229 MB at 1 terminal and 251 MB at 4 terminals vs v0.3.9's 301 MB and 324 MB (−24% / −23%).
 - **README glass version (N-20):** updated the three `glass 0.1.4` references in `README.md` to `glass 0.1.5`.
 
 ## v0.4.0-dev1.2 — 2026-12-05
