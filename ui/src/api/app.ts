@@ -48,8 +48,22 @@ export const getSession = (): Promise<SessionState | null> => {
   try {
     const raw = localStorage.getItem(MOCK_SESSION_KEY);
     if (!raw) return Promise.resolve(null);
-    const parsed = JSON.parse(raw) as SessionState;
-    return Promise.resolve(parsed && parsed.version === 1 && Array.isArray(parsed.tabs) ? parsed : null);
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.tabs)) return Promise.resolve(null);
+    const tabs = (parsed.tabs as unknown[])
+      .filter((t): t is { cwd: string; shell?: unknown } =>
+        Boolean(t && typeof t === 'object' && typeof (t as Record<string, unknown>).cwd === 'string' && ((t as Record<string, unknown>).cwd as string).length > 0))
+      .slice(0, 32)
+      .map((t) => ({ cwd: t.cwd, shell: typeof t.shell === 'string' ? t.shell : '' }));
+    const rawIdx = typeof parsed.activeTab === 'number' && Number.isFinite(parsed.activeTab) ? Math.trunc(parsed.activeTab) : 0;
+    const activeTab = tabs.length ? Math.min(Math.max(0, rawIdx), tabs.length - 1) : 0;
+    return Promise.resolve({
+      version: 1,
+      chatId: typeof parsed.chatId === 'string' && parsed.chatId ? parsed.chatId : 'default',
+      tabs,
+      activeTab,
+      updated: typeof parsed.updated === 'number' ? parsed.updated : 0,
+    });
   } catch { return Promise.resolve(null); }
 };
 

@@ -236,6 +236,8 @@ export interface AutoSettings { mode: AutoMode }
 export interface SavedTab {
   cwd: string;
   shell: string;
+  /** Optional live PTY session id (sent to Rust for close-time cwd flush; never written to disk). */
+  termId?: number;
 }
 
 /** Tab restore state (`session_get` / `session_set`, v0.3.9 `session.json` format). */

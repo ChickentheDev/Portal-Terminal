@@ -219,8 +219,12 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   }, []);
   const tabOfPane = (pk: number) => tabsRef.current.find((t) => t.panes.includes(pk));
 
+  const [sessionDirty, setSessionDirty] = useState(0);
   const paneEvent = useMemo(() => ({
-    ready: (k: number, h: PaneHandle) => { handles.current.set(k, h); },
+    ready: (k: number, h: PaneHandle) => {
+      handles.current.set(k, h);
+      setSessionDirty((n) => n + 1);
+    },
     title: (k: number, title: string) => setPanes((p) => (p[k] ? { ...p, [k]: { ...p[k], title } } : p)),
     exit: (k: number, code: number | null) => {
       if (code) return; // non-zero: keep the pane so the message stays readable (v0.3.9)
@@ -231,35 +235,49 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     block: (k: number, b: BlockInfo) => {
       setLastBlock(b);
       setPanes((p) => (p[k] ? { ...p, [k]: { ...p[k], blocks: [...p[k].blocks.slice(-199), { ...b, at: performance.now() }] } } : p));
+      setSessionDirty((n) => n + 1);
     },
     running: (k: number, c: string | null) => setPanes((p) => (p[k] ? { ...p, [k]: { ...p[k], running: c } } : p)),
   }), [closePane, closeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tab restore (dev2): load saved tabs from session.json on boot; fall back to one fresh tab.
+  // Safe under React StrictMode (D2-01): only mark restored when an uncancelled run applies.
+  // If the user opened a tab before getSession resolved (D2-05), prepend restored tabs instead of dropping them.
   const sessionRestored = useRef(false);
   useEffect(() => {
     if (sessionRestored.current) return;
-    sessionRestored.current = true;
     let cancelled = false;
     void getSession().then((saved) => {
-      if (cancelled || seq.current > 0) return;
-      if (saved && saved.tabs.length > 0) {
+      if (cancelled || sessionRestored.current) return;
+      sessionRestored.current = true;
+      const hadTabs = seq.current > 0;
+      const restored = (saved?.tabs ?? []).filter((st) => Boolean(st && typeof st.cwd === 'string' && st.cwd.length > 0));
+      if (restored.length > 0) {
         const nextTabs: TabState[] = [];
         const nextPanes: Record<number, PaneInfo> = {};
-        for (const st of saved.tabs) {
+        for (const st of restored) {
           const pk = ++seq.current;
           const tk = ++seq.current;
           nextPanes[pk] = { title: '', blocks: [], running: null, cwd: st.cwd || null, shell: st.shell || null };
           nextTabs.push({ key: tk, panes: [pk], focused: pk });
         }
         setPanes((p) => ({ ...p, ...nextPanes }));
-        setTabs(nextTabs);
-        const idx = Math.min(Math.max(0, saved.activeTab | 0), nextTabs.length - 1);
-        setActive(nextTabs[idx].key);
-      } else {
+        if (hadTabs) {
+          setTabs((ts) => [...nextTabs, ...ts]);
+        } else {
+          setTabs(nextTabs);
+          const idx = Math.min(Math.max(0, (saved?.activeTab ?? 0) | 0), nextTabs.length - 1);
+          setActive(nextTabs[idx].key);
+        }
+      } else if (!hadTabs) {
         newTab(false);
       }
-    }).catch(() => { if (!cancelled && seq.current === 0) newTab(false); });
+    }).catch(() => {
+      if (!cancelled && !sessionRestored.current) {
+        sessionRestored.current = true;
+        if (seq.current === 0) newTab(false);
+      }
+    });
     return () => { cancelled = true; };
   }, [newTab]);
 
@@ -267,22 +285,23 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const persistSession = useCallback(async () => {
     const list = tabsRef.current;
     if (!list.length) return;
-    const savedTabs = await Promise.all(list.map(async (t) => {
+    const entries = await Promise.all(list.map(async (t) => {
       const pk = t.panes[0];
       const h = handles.current.get(pk);
       const info = panesRef.current[pk];
       const liveCwd = h?.session ? await h.session.cwd().catch(() => null) : null;
       const dir = liveCwd || info?.cwd || settings.startDir || '';
       const shell = h?.session?.shell || info?.shell || '';
-      return { cwd: dir, shell };
+      const termId = h?.session?.id;
+      return { cwd: dir, shell, termId, isActive: t.key === activeRef.current };
     }));
-    const valid = savedTabs.filter((x) => x.cwd.length > 0);
+    const valid = entries.filter((x) => x.cwd.length > 0);
     if (!valid.length) return;
-    const activeIdx = Math.max(0, list.findIndex((t) => t.key === activeRef.current));
+    const activeIdx = Math.max(0, valid.findIndex((x) => x.isActive));
     await setSession({
       version: 1,
       chatId: chatIdRef.current || 'default',
-      tabs: valid,
+      tabs: valid.map(({ cwd, shell, termId }) => (termId != null ? { cwd, shell, termId } : { cwd, shell })),
       activeTab: Math.min(activeIdx, valid.length - 1),
       updated: Date.now(),
     }).catch(() => {});
@@ -292,7 +311,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     if (!tabs.length) return;
     const t = window.setTimeout(() => { void persistSession(); }, 400);
     return () => window.clearTimeout(t);
-  }, [tabs, active, persistSession]);
+  }, [tabs, active, sessionDirty, persistSession]);
 
   useEffect(() => {
     const flush = () => { void persistSession(); };

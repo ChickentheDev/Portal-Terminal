@@ -210,10 +210,44 @@ pub fn session_get(state: State<'_, AppState>) -> Option<portal_core::session::S
     portal_core::session::load_session(&portal_core::paths::session_file(), &fallback)
 }
 
-/// Tab restore state (dev2): save `session.json` atomically.
+fn refresh_live_cwds(pty: &portal_core::PtyManager, session: &mut portal_core::session::SessionState) {
+    for t in &mut session.tabs {
+        if let Some(tid) = t.term_id {
+            if let Some(pid) = pty.pid(tid).ok().flatten() {
+                if let Some(live) = portal_core::session::process_cwd(pid) {
+                    t.cwd = live;
+                }
+            }
+        }
+    }
+}
+
+/// Flush the last known primary-tab layout with fresh live PTY cwds on window
+/// close / app exit / signal (Timmy's D2-02).
+pub fn flush_live_session(state: &AppState) {
+    let mut snapshot = match state.last_session.lock().unwrap().clone() {
+        Some(s) if !s.tabs.is_empty() => s,
+        _ => return,
+    };
+    refresh_live_cwds(&state.pty, &mut snapshot);
+    snapshot.updated = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let _ = portal_core::session::save_session(&portal_core::paths::session_file(), &snapshot);
+    *state.last_session.lock().unwrap() = Some(snapshot);
+}
+
+/// Tab restore state (dev2): refresh live cwds for any attached termIds, cache
+/// in AppState for close-time flush, and save `session.json` atomically.
 #[tauri::command]
-pub fn session_set(session: portal_core::session::SessionState) -> Result<bool, String> {
+pub fn session_set(
+    state: State<'_, AppState>,
+    mut session: portal_core::session::SessionState,
+) -> Result<bool, String> {
+    refresh_live_cwds(&state.pty, &mut session);
     portal_core::session::save_session(&portal_core::paths::session_file(), &session)
         .map_err(|e| format!("could not save session: {e}"))?;
+    *state.last_session.lock().unwrap() = Some(session);
     Ok(true)
 }

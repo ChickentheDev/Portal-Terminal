@@ -75,3 +75,12 @@ BLOCKED ssh localhost reboot
 BLOCKED at now <<< reboot
 BLOCKED echo 'reboot' | at now
 BLOCKED find . -exec reboot \;
+
+# D2-07: wider pipe-to-shell/ssh/sudo-i power forms and shutdown.md false-positive fix
+BLOCKED echo reboot | /bin/sh
+BLOCKED echo reboot | env sh
+BLOCKED echo reboot | busybox sh
+BLOCKED echo reboot | xargs sh -c
+BLOCKED echo poweroff | sudo -i
+BLOCKED echo reboot | ssh host
+allowed cat shutdown.md | sh -n

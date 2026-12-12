@@ -13,6 +13,7 @@ pub struct AppState {
     pub pty: Arc<PtyManager>,
     pub settings: Mutex<portal_core::settings::Settings>,
     pub integration_dir: Option<PathBuf>,
+    pub last_session: Mutex<Option<portal_core::session::SessionState>>,
 }
 
 /// Bundled `shell-integration/` (resource dir), else the repo copy in dev.
@@ -37,6 +38,9 @@ fn install_signal_handler(app: tauri::AppHandle, pty: Arc<PtyManager>) {
     let Ok(mut signals) = Signals::new([SIGTERM, SIGHUP, SIGINT]) else { return };
     std::thread::spawn(move || {
         if signals.forever().next().is_some() {
+            if let Some(state) = app.try_state::<AppState>() {
+                commands::flush_live_session(&state);
+            }
             pty.kill_all();
             // Give the shells a moment to forward SIGHUP to their jobs.
             std::thread::sleep(std::time::Duration::from_millis(150));
@@ -57,13 +61,20 @@ fn main() {
             install_signal_handler(app.handle().clone(), pty_for_signals);
             let settings = portal_core::settings::Settings::load(&portal_core::paths::settings_file());
             let integration_dir = find_integration_dir(app);
-            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir });
+            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None) });
             Ok(())
         })
         // A webview reload (or navigation) drops every JS Channel; the old PTYs
         // would keep running with nobody reading them (v0.3.9 bug B-01). Kill and
         // reap them when the main page starts loading. The restored UI spawns
         // fresh sessions.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if let Some(state) = window.try_state::<AppState>() {
+                    commands::flush_live_session(&state);
+                }
+            }
+        })
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 if let Some(state) = webview.try_state::<AppState>() {
@@ -93,9 +104,20 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")
-        .run(move |_app, event| {
-            if let tauri::RunEvent::Exit = event {
-                pty_for_exit.kill_all();
+        .run(move |app, event| {
+            match event {
+                tauri::RunEvent::ExitRequested { .. } => {
+                    if let Some(state) = app.try_state::<AppState>() {
+                        commands::flush_live_session(&state);
+                    }
+                }
+                tauri::RunEvent::Exit => {
+                    if let Some(state) = app.try_state::<AppState>() {
+                        commands::flush_live_session(&state);
+                    }
+                    pty_for_exit.kill_all();
+                }
+                _ => {}
             }
         });
 }

@@ -16,6 +16,8 @@
 - **README glass version (N-20):** updated the three `glass 0.1.4` references in `README.md` to `glass 0.1.5`.
 - **Muted text contrast (Brad):** bumped `--pt-fg3` from `#6e6e6e` to `#8a8a8a` (6.08:1 on `#000`, ≥ 4.77:1 on dark surfaces), White theme `#8c8c8c` → `#666666` (5.74:1 on `#fff`), auto-nudged other themes to ≥ 4.5:1, and removed 0.45 opacity dimming on message action links.
 - **Settings focus rings (Brad):** all 18 text/select/textarea fields in `SettingsModal` are wrapped in `FocusRing` (native and `?forceSvg`).
+- **Session restore close-time flush & StrictMode (D2-01, D2-02, D2-03, D2-04, D2-05, D2-08):** Rust now caches primary tab `termId`s in `AppState` and flushes live `/proc/<pid>/cwd` (`lsof` on macOS) to `session.json` on `WindowEvent::CloseRequested`, `RunEvent::ExitRequested`/`Exit`, and Unix signals (plus UI re-persists on `ready` and command `block` completion). `session.json` writes now use a pid/timestamp-unique temp file with mode `0600` and `fsync`; `resolve_shell` checks the executable bit on restored shells; `PortalShell` restore is React StrictMode-safe, prepends restored tabs if a tab opened before `getSession` resolved, preserves `activeTab` across filtered entries, and sanitizes browser-mock sessions.
+- **Safety filter pipe-to-exec forms (D2-07):** blocks `echo reboot | /bin/sh`, `| env sh`, `| busybox sh`, `| xargs sh -c`, `echo poweroff | sudo -i`, and `echo reboot | ssh host`, while allowing `cat shutdown.md | sh -n` (pinned in `tests/golden/adversarial.txt`, 80 vectors).
 
 ### Changed
 - **Command blocks (Brad):** tighter padding, G2 squircle action links with orange keyboard focus state.

@@ -90,7 +90,7 @@ fn adversarial_cases_hold() {
             _ => panic!("bad expectation {want:?}"),
         }
     }
-    assert_eq!(n, 73, "adversarial.txt changed; update the count");
+    assert_eq!(n, 80, "adversarial.txt changed; update the count");
 }
 
 /// Everything v0.3.9's bare-word power rule blocked in command position,

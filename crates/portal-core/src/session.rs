@@ -11,7 +11,14 @@ pub const MAX_TABS: usize = 32;
 pub const MAX_PATH_LEN: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SavedTab { pub cwd: String, pub shell: String }
+pub struct SavedTab {
+    pub cwd: String,
+    pub shell: String,
+    /// Optional live PTY session id (passed by UI so Rust can refresh live cwds
+    /// on window close/exit; never serialized to `session.json`).
+    #[serde(rename = "termId", default, skip_serializing)]
+    pub term_id: Option<u32>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +39,7 @@ fn parse_tab(t: &Value) -> Option<SavedTab> {
         Some(v) => v.as_str()?,
     };
     if shell.len() > MAX_PATH_LEN { return None; }
-    Some(SavedTab { cwd: cwd.into(), shell: shell.into() })
+    Some(SavedTab { cwd: cwd.into(), shell: shell.into(), term_id: None })
 }
 
 fn clamp_active(v: Option<&Value>, n: usize) -> usize {
@@ -66,15 +73,30 @@ pub fn load_session(path: &std::path::Path, default_dir: &str) -> Option<Session
     Some(sanitize_session(parsed, |p| std::path::Path::new(p).is_dir(), default_dir))
 }
 
-/// Save `session.json` atomically (tmp + rename), normalizing version, tab cap and activeTab.
+/// Save `session.json` atomically (pid/time-unique tmp + mode 0600 + fsync + rename),
+/// normalizing version, tab cap and activeTab (preserving active tab across filtered entries).
 pub fn save_session(path: &std::path::Path, state: &SessionState) -> std::io::Result<()> {
+    use std::io::Write;
     if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
-    let tabs: Vec<SavedTab> = state.tabs.iter()
-        .filter(|t| !t.cwd.is_empty() && t.cwd.len() <= MAX_PATH_LEN && t.shell.len() <= MAX_PATH_LEN)
-        .take(MAX_TABS)
-        .cloned()
-        .collect();
-    let active_tab = if tabs.is_empty() { 0 } else { state.active_tab.min(tabs.len() - 1) };
+    let mut tabs: Vec<SavedTab> = Vec::with_capacity(state.tabs.len().min(MAX_TABS));
+    let mut active_tab = 0usize;
+    let mut active_mapped = false;
+    for (i, t) in state.tabs.iter().enumerate() {
+        if t.cwd.is_empty() || t.cwd.len() > MAX_PATH_LEN || t.shell.len() > MAX_PATH_LEN {
+            continue;
+        }
+        if i == state.active_tab {
+            active_tab = tabs.len();
+            active_mapped = true;
+        }
+        tabs.push(t.clone());
+        if tabs.len() >= MAX_TABS { break; }
+    }
+    if tabs.is_empty() {
+        active_tab = 0;
+    } else if !active_mapped {
+        active_tab = state.active_tab.min(tabs.len() - 1);
+    }
     let clean = SessionState {
         version: CURRENT_VERSION,
         chat_id: if state.chat_id.is_empty() { "default".into() } else { state.chat_id.clone() },
@@ -82,9 +104,36 @@ pub fn save_session(path: &std::path::Path, state: &SessionState) -> std::io::Re
         active_tab,
         updated: state.updated,
     };
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(&clean)?)?;
-    std::fs::rename(tmp, path)
+    let payload = serde_json::to_string_pretty(&clean)?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let pid = std::process::id();
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("session.json");
+    let tmp = path.with_file_name(format!(".{name}.{pid}.{nanos}.tmp"));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = opts.open(&tmp)?;
+        f.write_all(payload.as_bytes())?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Best-effort current working directory of a live shell process.
@@ -124,7 +173,7 @@ mod tests {
     #[test]
     fn parses_and_clamps() {
         let s = parse_session(r#"{"version":1,"chatId":"abc","tabs":[{"cwd":"/tmp"},{"cwd":""},{"cwd":"/x","shell":5},{"cwd":"/y","shell":"/bin/zsh"}],"activeTab":9}"#).unwrap();
-        assert_eq!(s.tabs, vec![SavedTab { cwd: "/tmp".into(), shell: "".into() }, SavedTab { cwd: "/y".into(), shell: "/bin/zsh".into() }]);
+        assert_eq!(s.tabs, vec![SavedTab { cwd: "/tmp".into(), shell: "".into(), term_id: None }, SavedTab { cwd: "/y".into(), shell: "/bin/zsh".into(), term_id: None }]);
         assert_eq!(s.active_tab, 1);
     }
 
@@ -156,8 +205,8 @@ mod tests {
             version: 99,
             chat_id: "".into(),
             tabs: vec![
-                SavedTab { cwd: existing.clone(), shell: "/bin/bash".into() },
-                SavedTab { cwd: "/definitely/missing/portal/path".into(), shell: "".into() },
+                SavedTab { cwd: existing.clone(), shell: "/bin/bash".into(), term_id: Some(7) },
+                SavedTab { cwd: "/definitely/missing/portal/path".into(), shell: "".into(), term_id: None },
             ],
             active_tab: 5,
             updated: 12345,
@@ -177,5 +226,37 @@ mod tests {
     fn reads_own_process_cwd() {
         let cwd = process_cwd(std::process::id()).unwrap();
         assert!(std::path::Path::new(&cwd).is_dir());
+    }
+
+    #[test]
+    fn save_session_preserves_active_tab_and_mode_0600() {
+        let dir = std::env::temp_dir().join(format!("portal-session-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("session.json");
+        let existing = std::env::temp_dir().to_string_lossy().into_owned();
+        let state = SessionState {
+            version: 1,
+            chat_id: "c1".into(),
+            tabs: vec![
+                SavedTab { cwd: "".into(), shell: "".into(), term_id: None },
+                SavedTab { cwd: existing.clone(), shell: "/bin/bash".into(), term_id: Some(1) },
+                SavedTab { cwd: existing.clone(), shell: "/bin/sh".into(), term_id: Some(2) },
+            ],
+            active_tab: 2,
+            updated: 42,
+        };
+        save_session(&file, &state).unwrap();
+        let raw = std::fs::read_to_string(&file).unwrap();
+        assert!(!raw.contains("termId"), "termId must not be serialized to disk");
+        let loaded = load_session(&file, "/fallback").unwrap();
+        assert_eq!(loaded.tabs.len(), 2);
+        assert_eq!(loaded.active_tab, 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

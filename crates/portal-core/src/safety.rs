@@ -70,7 +70,6 @@ const WORD_END: &str = r#"(?![\w.\-])"#;
 pub const EXTRA: &[(&str, &str)] = &[
     ("power", r"(?i)\b(?:systemctl|loginctl)\s+(?:-\S+\s+)*(?:poweroff|reboot|halt|kexec|suspend|hibernate)\b"),
     // D-03: power commands piped to a shell/at, run over ssh/at, or via find -exec.
-    ("power", r"(?i)\b(?:shutdown|reboot|halt|poweroff)\b[^;\n]*\|\s*(?:sudo\s+(?:-\S+(?:\s+\w+)?\s+)*)?(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh|at)\b"),
     ("power", r#"(?i)\b(?:ssh|at)\b[^;&|\n]*(?:<<<|\s)["']?(?:/[\w.+-]+)*/?(?:shutdown|reboot|halt|poweroff)(?![\w.\-])"#),
     ("power", r"(?i)\bfind\b[^;&|\n]*-exec(?:dir)?\s+(?:sudo\s+)?(?:/[\w.+-]+)*/?(?:shutdown|reboot|halt|poweroff)(?![\w.\-])"),
     // B-05: shell piped from a remote script. Interpreters are blocked only
@@ -98,8 +97,13 @@ fn dynamic_extra() -> Vec<(&'static str, String)> {
     let power = format!(
         r"(?i){CMD_START}{WRAPPERS}{PATH_PREFIX}(?:shutdown|reboot|halt|poweroff){WORD_END}"
     );
+    // D-03 / D2-07: power word (not a filename like shutdown.md) piped to a shell,
+    // wrapper+shell (/bin/sh, env sh, busybox sh, xargs sh -c), at, ssh, or sudo -i/-s.
+    let pipe_power = format!(
+        r"(?i)(?<![\w.\-])(?:shutdown|reboot|halt|poweroff){WORD_END}[^;\n]*\|\s*(?:{WRAPPERS}{PATH_PREFIX}(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh|at|ssh){WORD_END}|sudo\s+(?:-\S+\s+)*-(?:[a-zA-Z]*[is])\b)"
+    );
     let shred = format!(r"(?i){CMD_START}{WRAPPERS}{PATH_PREFIX}shred{WORD_END}");
-    vec![("power", power), ("shred", shred)]
+    vec![("power", power), ("power", pipe_power), ("shred", shred)]
 }
 
 fn compile(p: &str) -> Regex {

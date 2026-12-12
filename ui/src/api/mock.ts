@@ -36,7 +36,7 @@ export function createMockSession(_args: TermCreateArgs, h: TermHandlers): TermS
     writeBinary() {},
     resize() {},
     ack() {},
-    cwd: async () => _args.cwd ?? null,
+    cwd: async () => _args.cwd || '/mock',
     kill: async () => { h.onEvent({ type: 'exit', code: 0 }); return true; },
   };
 }

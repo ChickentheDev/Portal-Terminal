@@ -149,9 +149,21 @@ enum Msg {
 
 /// Shell resolution, same order as v0.3.9: restored tab shell (if it still
 /// exists) -> settings.shell -> $SHELL -> /bin/bash.
+fn is_executable_file(p: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(p) else { return false };
+    if !meta.is_file() { return false; }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        (meta.permissions().mode() & 0o111) != 0
+    }
+    #[cfg(not(unix))]
+    { true }
+}
+
 pub fn resolve_shell(requested: Option<&str>, configured: Option<&str>) -> String {
     if let Some(s) = requested.filter(|s| !s.trim().is_empty()) {
-        if Path::new(s).exists() { return s.to_string(); }
+        if is_executable_file(Path::new(s)) { return s.to_string(); }
     }
     if let Some(s) = configured.map(str::trim).filter(|s| !s.is_empty()) {
         return s.to_string();
