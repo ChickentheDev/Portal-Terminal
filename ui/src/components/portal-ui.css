@@ -2,7 +2,7 @@
    WebGL2 layer in ../glass; this file has NO blur of any kind. Classes are prefixed
    pt- so they never collide with ui/src/styles.css. */
 .pg-root {
-  --pt-fg: #ffffff; --pt-fg2: #b4b4b4; --pt-fg3: #6e6e6e; --pt-ok: #7ed491; --pt-bad: #ff6b6b; --pt-warn: #ffc24b;
+  --pt-fg: #ffffff; --pt-fg2: #b4b4b4; --pt-fg3: #8a8a8a; --pt-ok: #7ed491; --pt-bad: #ff6b6b; --pt-warn: #ffc24b;
   --pt-line: rgba(255,255,255,.08); --pt-field: rgba(255,255,255,.045);
   --pt-sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --pt-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -80,8 +80,7 @@
 .pt-msg.user { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; }
 .pt-bubble { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); padding: 8px 13px; --pt-r: var(--radius-xl) var(--radius-xl) var(--radius-xs) var(--radius-xl); white-space: pre-wrap; }
 .pt-msg.ai p { margin: 0 0 8px; color: #dedede; }
-.pt-msg-actions { opacity: .45; transition: opacity .12s; margin-top: 2px; }
-.pt-msg:hover .pt-msg-actions, .pt-msg:focus-within .pt-msg-actions { opacity: 1; }
+.pt-msg-actions { margin-top: 2px; } /* full-strength muted text: with opacity .45 the Copy link fell below AA */
 .pt-cb { margin: 0 0 8px; --pt-r: var(--radius-lg); background: rgba(0,0,0,.32); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); overflow: hidden; }
 .pt-cb pre { margin: 0; padding: 10px 12px; font: 12.5px/1.5 var(--pt-mono); color: var(--pg-accent); white-space: pre; overflow: auto; }
 .pt-cb-actions { display: flex; gap: 14px; padding: 4px 12px 7px; }
@@ -129,7 +128,7 @@
 .pg-reduced .pt-tab, .pg-reduced .pt-tab-dot.run { animation: none; }
 .pt-split-btn { padding: 0 4px; }
 .pt-blocks { flex: none; max-height: 168px; overflow: auto; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
-.pt-block { display: flex; align-items: center; gap: 14px; padding: 6px 10px; --pt-r: var(--radius-sm); font-size: 12px; box-shadow: inset 3px 0 0 rgba(255,255,255,.08); }
+.pt-block { display: flex; align-items: center; gap: 12px; padding: 5px 8px 5px 10px; min-height: 30px; --pt-r: var(--radius-sm); font-size: 12px; box-shadow: inset 3px 0 0 rgba(255,255,255,.08); }
 .pt-block.bad { box-shadow: inset 3px 0 0 var(--pt-bad); }
 .pt-block.running { box-shadow: inset 3px 0 0 var(--pg-accent); }
 .pt-block-cmd { flex: 1; min-width: 0; font: 12.5px var(--pt-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -148,7 +147,7 @@
 .pt-term-host .xterm-viewport { background: transparent !important; }
 .pt-term-mirror { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; pointer-events: none; }
 .pt-searchbar { position: absolute; top: 8px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 10px; }
-.pt-searchbar input { width: 200px; background: none; border: 0; outline: none; font-size: 13px; }
+.pt-searchbar input { width: 190px; background: none; border: 0; outline: none; font-size: 13px; }
 .pt-search-count { font-size: 11.5px; color: var(--pt-fg3); min-width: 48px; text-align: right; }
 .pt-empty { flex: 1; display: grid; place-items: center; }
 
@@ -170,7 +169,7 @@
 .pg-mode-fallback .pt-pane { background: var(--pg-fb-tint); }
 
 /* light theme */
-.pt-light { --pt-fg: #0a0a0a; --pt-fg2: #444; --pt-fg3: #777; --pt-line: rgba(0,0,0,.09); --pt-field: rgba(0,0,0,.04); color: #0a0a0a; }
+.pt-light { --pt-fg: #0a0a0a; --pt-fg2: #444; --pt-fg3: #666; --pt-line: rgba(0,0,0,.09); --pt-field: rgba(0,0,0,.04); color: #0a0a0a; }
 .pt-light .pt-msg.ai p { color: #222; }
 .pt-light .pt-bubble { background: rgba(0,0,0,.06); }
 
@@ -245,7 +244,9 @@
 /* portal-glass 0.1.4 (N-12): text fields show the library's G2 focus ring on their wrapper (FocusRing.tsx, or
    GlassPanel focusRing for the composer / terminal find bar); identical on native corner-shape and ?forceSvg. */
 .pt-focus-ring { display: block; }
-.pt-focus-ring > input { display: block; width: 100%; }
+.pt-focus-ring > input, .pt-focus-ring > select, .pt-focus-ring > textarea { display: block; width: 100%; }
+.pt-focus-ring.pt-grow { flex: 1 1 auto; min-width: 0; }
+.pt-form .pt-focus-ring { min-width: 0; }
 .pt-title-wrap { display: flex; flex: 0 1 auto; min-width: 70px; max-width: 22%; }
 .pt-top .pt-title-wrap .pt-title { width: auto; min-width: 0; max-width: none; flex: 1 1 auto; } /* keeps the input's intrinsic width as the wrapper's basis */
 .pt-pick .pt-btn { white-space: nowrap; flex: none; }
@@ -316,6 +317,8 @@
 .pt-slash-item,
 .pt-form input:not([type="checkbox"]):not([type="color"]), .pt-form select, .pt-form textarea,
 .pt-form input[type="color"],
+.pt-toggle,
+.pt-block .pt-link, .pt-cmd-head .pt-link, .pt-msg-actions .pt-link, .pt-cb-actions .pt-link,
 .pt-models,
 .pt-about { border-radius: var(--pt-r, var(--radius-lg)); --pt-sq-rule: 1; }
 
@@ -337,3 +340,36 @@
 
 /* --on-accent is the provider's --pg-on-accent (GlassProvider onAccent); never a separate colour. */
 .pg-root, .pt-app { --on-accent: var(--pg-on-accent, #0a0a0a); }
+
+/* ---- dev2 UI batch: split divider, search toggles, copy feedback ---- */
+.pt-panes { gap: 0; }
+.pt-divider { position: relative; flex: none; align-self: stretch; cursor: col-resize; touch-action: none; z-index: 2; }
+.pt-divider::before { content: ""; position: absolute; inset: 0 -6px; } /* wider hit area than the 10px gap */
+.pt-divider::after { content: ""; position: absolute; left: 50%; top: 12px; bottom: 12px; width: 2px; margin-left: -1px; border-radius: 2px;
+  background: rgba(255,255,255,.14); transition: background .15s, width .15s, margin-left .15s, top .15s, bottom .15s; }
+.pt-divider:hover::after, .pt-divider:focus-visible::after, .pt-divider.dragging::after { background: var(--pg-accent); width: 3px; margin-left: -1.5px; top: 6px; bottom: 6px; }
+.pt-app .pt-divider:focus-visible { outline: none; }
+.pg-reduced .pt-divider::after { transition: none; }
+.pt-panes.is-dragging, .pt-panes.is-dragging * { cursor: col-resize !important; user-select: none; }
+.pt-panes.is-resetting .pt-pane { transition: flex-grow .24s cubic-bezier(.2,.9,.25,1); }
+.pg-reduced .pt-panes.is-resetting .pt-pane { transition: none; }
+
+.pt-toggle { font: 600 11.5px var(--pt-mono); color: var(--pt-fg2); padding: 3px 6px; min-width: 26px; line-height: 1.2; flex: none; --pt-r: var(--radius-sm); }
+.pt-toggle:hover { color: var(--pt-fg); background: rgba(255,255,255,.07); }
+.pt-toggle.on { color: var(--pt-fg); background: color-mix(in srgb, var(--pg-accent) 24%, transparent); box-shadow: inset 0 0 0 1px var(--pg-accent); }
+.pt-app .pt-toggle:focus-visible, .pt-app .pt-icon:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--pg-accent); } /* an outline would be clipped by the squircle clip-path */
+.pt-search-count.bad { color: var(--pt-bad); }
+.pt-searchbar { gap: 3px; }
+
+.pt-block .pt-link, .pt-cmd-head .pt-link, .pt-msg-actions .pt-link, .pt-cb-actions .pt-link { padding: 2px 7px; margin: -2px -3px; --pt-r: var(--radius-xs); }
+.pt-block .pt-link:hover, .pt-cmd-head .pt-link:hover, .pt-msg-actions .pt-link:hover, .pt-cb-actions .pt-link:hover { background: rgba(255,255,255,.07); }
+.pt-cb-actions { gap: 10px; }
+.pt-copy { display: inline-grid; align-items: center; justify-items: start; }
+.pt-copy > span { grid-area: 1 / 1; }
+.pt-copy .pt-copy-done { visibility: hidden; display: inline-flex; align-items: center; gap: 4px; }
+.pt-copy.is-ok .pt-copy-label, .pt-copy.is-fail .pt-copy-label { visibility: hidden; }
+.pt-copy.is-ok .pt-copy-done, .pt-copy.is-fail .pt-copy-done { visibility: visible; }
+.pt-copy.is-ok { color: var(--pt-fg); }
+.pt-copy.is-ok svg { color: var(--pg-accent); }
+.pt-copy.is-fail { color: var(--pt-bad); }
+.pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

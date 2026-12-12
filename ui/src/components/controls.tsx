@@ -1,5 +1,6 @@
 // Small glass controls shared by the panels (Brad).
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { writeClipboardText } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { useGlassHidden, useUi } from './uiContext';
 import { corner } from './corners';
@@ -49,5 +50,28 @@ export function Chip({ children, onClick, active, title, className, disabled }: 
       aria-pressed={active} aria-disabled={disabled || undefined}>
       {children}
     </GlassPanel>
+  );
+}
+
+/** Text button that copies through Greg's clipboard API (writeClipboardText, unchanged) and confirms with a brief "Copied" (1.4 s). */
+export function CopyButton({ text, label = 'Copy', className = 'pt-link', title }: { text: string | (() => string); label?: string; className?: string; title?: string }) {
+  const [state, setState] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const click = () => {
+    window.clearTimeout(timer.current);
+    void writeClipboardText(typeof text === 'function' ? text() : text)
+      .then(() => setState('ok'), () => setState('fail'))
+      .finally(() => { timer.current = window.setTimeout(() => setState('idle'), 1400); });
+  };
+  const done = state === 'ok' ? 'Copied' : state === 'fail' ? 'Failed' : null;
+  const shown = state === 'fail' ? 'Failed' : 'Copied'; // idle keeps the (hidden) "Copied" text so the button reserves its width up front
+  return (
+    <button type="button" className={`${className} pt-copy ${state !== 'idle' ? `is-${state}` : ''}`} onClick={click} title={title}>
+      {/* both labels share one grid cell, so the button never changes width when the text swaps */}
+      <span className="pt-copy-label" aria-hidden={done ? 'true' : undefined}>{label}</span>
+      <span className="pt-copy-done" aria-hidden="true">{state !== 'fail' && <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m2 6.5 2.8 2.8L10 3.4" /></svg>}{shown}</span>
+      <span className="pt-sr" role="status" aria-live="polite">{done ?? ''}</span>
+    </button>
   );
 }

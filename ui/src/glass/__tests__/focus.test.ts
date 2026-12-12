@@ -8,6 +8,7 @@ const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8'
 const glassCss = read('../glass.css');
 const appCss = read('../../components/portal-ui.css');
 const squircle = read('../squircle.ts');
+const settings = read('../../components/SettingsModal.tsx');
 const focusRing = read('../../components/FocusRing.tsx');
 const components = ['ChatPanel.tsx', 'CommandPalette.tsx', 'Header.tsx', 'Sidebar.tsx', 'TerminalPanel.tsx']
   .map((f) => read(`../../components/${f}`)).join('\n');
@@ -40,6 +41,22 @@ describe('focus ring contract (N-12)', () => {
       const re = new RegExp(sel.replace(/\./g, '\\.') + '[^{]*\\{[^}]*outline:\\s*none');
       expect(appCss, sel).toMatch(re);
     }
+  });
+  it('every text-like field in SettingsModal (input, number, select, textarea) sits directly in a FocusRing host', () => {
+    // checkbox / colour inputs keep the browser's own focus outline (they never set outline: none)
+    const fields = [...settings.matchAll(/<(input|select|textarea)\b/g)].filter((m) => !/^<input[^\n]{0,40}type="(checkbox|color)"/.test(settings.slice(m.index!, m.index! + 70)));
+    expect(fields.length).toBeGreaterThanOrEqual(18);
+    for (const m of fields) {
+      const before = settings.slice(0, m.index!).trimEnd();
+      expect(before, `field at offset ${m.index}: ${settings.slice(m.index!, m.index! + 50)}`).toMatch(/<(Ring|FocusRing)\b[^>]*>$/);
+    }
+    expect(settings).toMatch(/<FocusRing r="sm"/); // the Ring helper uses the same token as the fields' --pt-r (radius-sm)
+    expect(appCss).toMatch(/\.pt-form input:not\(\[type="checkbox"\]\):not\(\[type="color"\]\), \.pt-form select, \.pt-form textarea \{[^}]*--pt-r: var\(--radius-sm\)/);
+    expect(appCss).toMatch(/\.pt-focus-ring > input, \.pt-focus-ring > select, \.pt-focus-ring > textarea \{ display: block; width: 100%; \}/);
+  });
+  it('Settings fields that set outline: none have a ring host (no bare outline: none)', () => {
+    expect(appCss).toMatch(/\.pt-form input:not\(\[type="checkbox"\]\):not\(\[type="color"\]\), \.pt-form select, \.pt-form textarea \{[^}]*outline: none/);
+    expect(settings.match(/<Ring\b/g)!.length).toBeGreaterThanOrEqual(18);
   });
   it('native ring geometry matches the host (same border-radius and corner-shape)', () => {
     _setCornerShapeSupport(true);

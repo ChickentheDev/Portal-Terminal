@@ -6,6 +6,7 @@ import {
   TINT_COVERAGE, TINT_COVERAGE_APPLY, TINT_COVERAGE_DEFINES, TINT_COVERAGE_GLSL, TINT_COVERAGE_GLSL_EXPR, glslFloat, tintCoverage,
 } from '../tint';
 import { GLASS_FS } from '../shaders';
+import { THEMES, themeFg3 } from '../../components/themes';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const glassCss = read('../glass.css');
@@ -65,15 +66,32 @@ describe('on-accent pairs (N-09)', () => {
 describe('other text pairs stay AA on black glass', () => {
   const dark = ['#000', 'rgba(20,20,22,0.62)', 'rgba(10,10,11,0.72)', 'rgba(255,255,255,0.07)'];
   const orange = ['rgba(255,122,26,0.22)', 'rgba(255,122,26,0.14)', 'rgba(255,122,26,0.38)'];
-  for (const name of ['--pt-fg', '--pt-fg2']) {
+  // surfaces muted text sits on in the app: base, the theme's bg2/bg3, chip / pane / field tints over black
+  const surfaces = ['#000000', '#080808', '#151515', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.12)', 'rgba(21,21,21,0.55)'];
+  for (const name of ['--pt-fg', '--pt-fg2', '--pt-fg3']) {
     it(`${name} on base and dark panel tints`, () => {
       for (const p of dark) expect(contrastRatio(token(appCss, name), p, '#000'), p).toBeGreaterThanOrEqual(AA_TEXT);
     });
   }
-  it('--pt-fg3 is muted helper text (below AA on solid black; not used for body copy)', () => {
-    const r = contrastRatio(token(appCss, '--pt-fg3'), '#000');
-    expect(r).toBeGreaterThan(3);
-    expect(r).toBeLessThan(AA_TEXT);
+  it('--pt-fg3 (muted text) is AA on solid black and every dark surface it sits on (was #6e6e6e, 4.12:1)', () => {
+    const fg3 = token(appCss, '--pt-fg3');
+    expect(fg3.toLowerCase()).toBe('#8a8a8a');
+    expect(contrastRatio(fg3, '#000')).toBeGreaterThanOrEqual(AA_TEXT);
+    for (const s of surfaces) expect(contrastRatio(fg3, s, '#000'), s).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(THEMES.dark.fg3.toLowerCase()).toBe(fg3.toLowerCase()); // the Black theme sets the same value inline
+  });
+  it('--pt-fg3 on the White theme is AA too (.pt-light and THEMES.light)', () => {
+    const light = /\.pt-light\s*\{[^}]*--pt-fg3:\s*([^;]+);/.exec(appCss)![1].trim();
+    for (const s of ['#ffffff', '#f7f7f7', '#ececec', '#e9edf2']) {
+      expect(contrastRatio(light, s), `.pt-light on ${s}`).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrastRatio(THEMES.light.fg3, s), `THEMES.light on ${s}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+  it('every theme gets AA muted text on its bg / bg2 / bg3 (themes.ts mutedText nudges the v0.3.9 palettes)', () => {
+    for (const name of Object.keys(THEMES) as (keyof typeof THEMES)[]) {
+      const v = THEMES[name], fg3 = themeFg3(name);
+      for (const s of [v.bg, v.bg2, v.bg3]) expect(contrastRatio(fg3, s), `${name} ${fg3} on ${s}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
   });
   it('--pt-fg (white) on translucent orange accents', () => {
     for (const p of orange) expect(contrastRatio(token(appCss, '--pt-fg'), p, '#000'), p).toBeGreaterThanOrEqual(AA_TEXT);

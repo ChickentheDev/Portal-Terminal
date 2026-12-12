@@ -1,13 +1,15 @@
 // Terminal panel: tab bar with glass droplet · Split · Blocks · Ask AI · Hide,
 // blocks rail, search bar, and 1–2 side-by-side panes per tab (v0.3.9 layout, Brad).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GlassPanel, useGlass, useSpring } from '../glass';
-import { writeClipboardText, type Settings } from '../api';
+import type { Settings } from '../api';
 import type { RendererKind } from '../terminal/xterm';
-import { Chip } from './controls';
+import { Chip, CopyButton } from './controls';
 import { GlassTerminal, type BlockInfo, type PaneHandle, type PaneShortcut } from './GlassTerminal';
 import { GlassHiddenCtx, useGlassHidden, useUi } from './uiContext';
 import { corner } from './corners';
+
+const SPLIT_MIN = 20, SPLIT_MAX = 80; // % of the width the left pane may take
 
 export interface PaneInfo { title: string; blocks: (BlockInfo & { at: number })[]; running: string | null; cwd?: string | null; shell?: string | null }
 export interface TabState { key: number; panes: number[]; focused: number; closing?: number }
@@ -109,7 +111,7 @@ function Blocks({ info, onRerun, onAsk }: { info?: PaneInfo; onRerun: (c: string
         <div key={b.at} className={`pt-block ${b.code ? 'bad' : ''}`}>
           <span className="pt-block-cmd">❯ {b.command || '(command)'}</span>
           <span className={`pt-block-st ${b.code ? 'bad' : 'ok'}`}>exit {b.code ?? '?'} · {fmtMs(b.ms)}</span>
-          <button className="pt-link" onClick={() => void writeClipboardText(b.command).catch(() => {})}>Copy</button>
+          <CopyButton text={b.command} title="Copy this command" />
           <button className="pt-link" onClick={() => onRerun(b.command)}>Rerun</button>
           {!!b.code && <button className="pt-link" onClick={() => onAsk(b)}>Explain</button>}
         </div>
@@ -119,7 +121,9 @@ function Blocks({ info, onRerun, onAsk }: { info?: PaneInfo; onRerun: (c: string
   );
 }
 
-function SearchBar({ handle, onClose }: { handle?: PaneHandle; onClose: () => void }) {
+export interface SearchOpts { caseSensitive: boolean; regex: boolean }
+
+function SearchBar({ handle, onClose, opts, setOpts }: { handle?: PaneHandle; onClose: () => void; opts: SearchOpts; setOpts: (o: SearchOpts) => void }) {
   const ui = useUi();
   const [q, setQ] = useState('');
   const [count, setCount] = useState<{ i: number; n: number } | null>(null);
@@ -131,24 +135,35 @@ function SearchBar({ handle, onClose }: { handle?: PaneHandle; onClose: () => vo
     const d = s.onDidChangeResults((r) => setCount(r ? { i: r.resultIndex, n: r.resultCount } : null));
     return () => { d.dispose(); s.clearDecorations(); };
   }, [handle]);
-  const deco = { matchBackground: '#3a4150', activeMatchBackground: ui.accent, matchOverviewRuler: '#888888', activeMatchColorOverviewRuler: ui.accent };
-  const find = (dir: 1 | -1, text = q) => {
+  // A bad pattern in regex mode would make SearchAddon throw (it calls RegExp() itself), so validate first.
+  const badRegex = (() => { if (!opts.regex || !q) return false; try { new RegExp(q); return false; } catch { return true; } })();
+  const deco = { matchBackground: '#404040', activeMatchBackground: ui.accent, matchOverviewRuler: '#888888', activeMatchColorOverviewRuler: ui.accent };
+  const run = (dir: 1 | -1, text: string, o: SearchOpts, incremental = false) => {
     const s = handle?.xterm?.search;
     if (!s) return;
-    if (!text) { s.clearDecorations(); setCount(null); return; }
-    if (dir > 0) s.findNext(text, { decorations: deco, incremental: false }); else s.findPrevious(text, { decorations: deco });
+    let bad = false;
+    if (o.regex) { try { new RegExp(text); } catch { bad = true; } }
+    if (!text || bad) { s.clearDecorations(); setCount(null); return; }
+    const so = { decorations: deco, caseSensitive: o.caseSensitive, regex: o.regex };
+    if (dir > 0) s.findNext(text, { ...so, incremental }); else s.findPrevious(text, so);
   };
+  const toggle = (k: keyof SearchOpts) => { const o = { ...opts, [k]: !opts[k] }; setOpts(o); run(1, q, o, true); input.current?.focus(); };
+  const msg = !q ? '' : badRegex ? 'Invalid regex' : count && count.n ? `${count.i + 1}/${count.n}` : count ? 'No results' : '';
   return (
     <GlassPanel className="pt-searchbar" focusRing radius={corner('lg')} tint={ui.panelTint} strength={1} order={4} shadow={0.35} role="search">
-      <input ref={input} value={q} placeholder="Find in terminal" spellCheck={false} aria-label="Find in terminal"
-        onChange={(e) => { setQ(e.target.value); handle?.xterm?.search.findNext(e.target.value, { decorations: deco, incremental: true }); }}
+      <input ref={input} value={q} placeholder="Find in terminal" spellCheck={false} aria-label="Find in terminal" aria-invalid={badRegex || undefined}
+        onChange={(e) => { setQ(e.target.value); run(1, e.target.value, opts, true); }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); find(e.shiftKey ? -1 : 1); }
-          if (e.key === 'Escape') { e.preventDefault(); onClose(); handle?.xterm?.term.focus(); }
+          if (e.key === 'Enter') { e.preventDefault(); run(e.shiftKey ? -1 : 1, q, opts); }
+          else if (e.key === 'Escape') { e.preventDefault(); onClose(); handle?.xterm?.term.focus(); }
+          else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC') { e.preventDefault(); toggle('caseSensitive'); }
+          else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR') { e.preventDefault(); toggle('regex'); }
         }} />
-      <span className="pt-search-count" aria-live="polite">{q ? (count && count.n ? `${count.i + 1}/${count.n}` : count ? 'No results' : '') : ''}</span>
-      <button className="pt-icon" onClick={() => find(-1)} title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
-      <button className="pt-icon" onClick={() => find(1)} title="Next match (Enter)" aria-label="Next match">↓</button>
+      <button type="button" className={`pt-toggle ${opts.caseSensitive ? 'on' : ''}`} aria-pressed={opts.caseSensitive} aria-label="Match case" title="Match case (Alt+C)" onClick={() => toggle('caseSensitive')}>Aa</button>
+      <button type="button" className={`pt-toggle ${opts.regex ? 'on' : ''}`} aria-pressed={opts.regex} aria-label="Use regular expression" title="Regular expression (Alt+R)" onClick={() => toggle('regex')}>.*</button>
+      <span className={`pt-search-count ${badRegex ? 'bad' : ''}`} aria-live="polite">{msg}</span>
+      <button className="pt-icon" onClick={() => run(-1, q, opts)} title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
+      <button className="pt-icon" onClick={() => run(1, q, opts)} title="Next match (Enter)" aria-label="Next match">↓</button>
       <button className="pt-icon" onClick={() => { onClose(); handle?.xterm?.term.focus(); }} title="Close (Esc)" aria-label="Close search">×</button>
     </GlassPanel>
   );
@@ -175,15 +190,54 @@ function TabBody({ tab, active, p }: { tab: TabState; active: boolean; p: Props 
     if (tab.closing != null && splitS < 0.01) p.onPaneClosed(tab.key, tab.closing);
   }, [tab.closing, splitS, tab.key, p]);
   const vis = active && p.visible;
+  // Split ratio: percentage of the width for the left pane (20-80 %). Dragging follows the pointer exactly; the xterm hosts refit through
+  // GlassTerminal's ResizeObserver (settled once per gesture, one SIGWINCH). Double-click / Enter resets 50/50 with a short transition.
+  const [pct, setPct] = useState(50);
+  const [dragging, setDragging] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const panesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (tab.panes.length < 2) setPct(50); }, [tab.panes.length]);
+  const clamp = (v: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, v));
+  const gap = 10 * Math.min(1, Math.max(0, splitS));
+  const reset = () => {
+    if (!reducedMotion) { setResetting(true); window.setTimeout(() => setResetting(false), 260); }
+    setPct(50);
+  };
+  const dragTo = (clientX: number) => {
+    const r = panesRef.current?.getBoundingClientRect();
+    if (!r || r.width <= gap) return;
+    setPct(clamp(((clientX - r.left - gap / 2) / (r.width - gap)) * 100));
+  };
+  const divider = tab.panes.length > 1 && (
+    <div className={`pt-divider ${dragging ? 'dragging' : ''}`} role="separator" aria-orientation="vertical" aria-label="Resize split panes" tabIndex={0}
+      aria-valuemin={SPLIT_MIN} aria-valuemax={SPLIT_MAX} aria-valuenow={Math.round(pct)} aria-valuetext={`${Math.round(pct)}% / ${Math.round(100 - pct)}%`}
+      title="Drag to resize · double-click to reset"
+      style={{ width: gap, opacity: Math.min(1, splitS * 2), pointerEvents: split ? 'auto' : 'none' }}
+      onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDragging(true); setResetting(false); dragTo(e.clientX); }}
+      onPointerMove={(e) => { if (dragging) dragTo(e.clientX); }}
+      onPointerUp={(e) => { setDragging(false); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }}
+      onPointerCancel={() => setDragging(false)}
+      onDoubleClick={reset}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 10 : 2;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); setPct((v) => clamp(v - step)); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); setPct((v) => clamp(v + step)); }
+        else if (e.key === 'Home') { e.preventDefault(); setPct(SPLIT_MIN); }
+        else if (e.key === 'End') { e.preventDefault(); setPct(SPLIT_MAX); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reset(); }
+      }} />
+  );
   return (
-    <div className="pt-panes" style={{ display: active ? 'flex' : 'none', gap: 10 * Math.min(1, Math.max(0, splitS)) }}>
+    <div className={`pt-panes ${dragging ? 'is-dragging' : ''} ${resetting ? 'is-resetting' : ''}`} ref={panesRef} style={{ display: active ? 'flex' : 'none' }}>
       {tab.panes.map((k, i) => {
         const second = i === 1;
-        const grow = second ? Math.max(0, splitS) : 1;
+        const grow = second ? Math.max(0, splitS) * (100 - pct) : pct;
         const focused = tab.focused === k;
         return (
-          <GlassPanel key={k} className={`pt-pane ${focused && tab.panes.length > 1 ? 'focused' : ''}`} group={`panes-${tab.key}`} merge={mergeS} radius={corner('xl')}
-            tint={ui.paneTint} strength={1} frost={1.4} order={0} hidden={!vis}            style={{ flexGrow: grow, opacity: second ? Math.min(1, splitS * 2) : 1 }}
+          <Fragment key={k}>
+          {second && divider}
+          <GlassPanel className={`pt-pane ${focused && tab.panes.length > 1 ? 'focused' : ''}`} group={`panes-${tab.key}`} merge={mergeS} radius={corner('xl')}
+            tint={ui.paneTint} strength={1} frost={1.4} order={0} hidden={!vis} style={{ flexGrow: grow, opacity: second ? Math.min(1, splitS * 2) : 1 }}
             onMouseDown={() => p.onFocusPane(tab.key, k)}>
             {tab.panes.length > 1 && (
               <div className="pt-pane-head">
@@ -197,6 +251,7 @@ function TabBody({ tab, active, p }: { tab: TabState; active: boolean; p: Props 
               onReady={p.onPaneEvent.ready} onTitle={p.onPaneEvent.title} onExit={p.onPaneEvent.exit} onBlock={p.onPaneEvent.block}
               onRunning={p.onPaneEvent.running} onRenderer={p.onRenderer} onShortcut={p.onShortcut} onFocus={(pk) => p.onFocusPane(tab.key, pk)} />
           </GlassPanel>
+          </Fragment>
         );
       })}
     </div>
@@ -205,6 +260,7 @@ function TabBody({ tab, active, p }: { tab: TabState; active: boolean; p: Props 
 
 export function TerminalPanel(p: Props) {
   const [showBlocks, setShowBlocks] = useState(false);
+  const [searchOpts, setSearchOpts] = useState<SearchOpts>({ caseSensitive: false, regex: false }); // kept while the bar is closed
   const tab = p.tabs.find((t) => t.key === p.active) ?? null;
   const info = tab ? p.panes[tab.focused] : undefined;
   const handle = tab ? p.handles.current.get(tab.focused) : undefined;
@@ -245,7 +301,7 @@ export function TerminalPanel(p: Props) {
       <div className="pt-term-body">
         {p.tabs.map((t) => <TabBody key={t.key} tab={t} active={t.key === p.active} p={p} />)}
         {!p.tabs.length && <div className="pt-empty"><button className="pt-link" onClick={p.onNewTab}>Open a terminal</button></div>}
-        {p.searchOpen && handle && <SearchBar key={tab?.focused} handle={handle} onClose={() => p.setSearchOpen(false)} />}
+        {p.searchOpen && handle && <SearchBar key={tab?.focused} handle={handle} onClose={() => p.setSearchOpen(false)} opts={searchOpts} setOpts={setSearchOpts} />}
       </div>
     </section>
     </GlassHiddenCtx.Provider>

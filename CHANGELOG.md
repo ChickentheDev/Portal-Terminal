@@ -5,12 +5,23 @@
 ### Added
 - **Tab/session restore (`session_get` / `session_set` / `term_cwd`):** `portal-core::session` now loads and atomically saves `session.json` (tmp+rename, missing cwds fall back to `startDir`/`$HOME`, split partners are never saved). `term_cwd` reads `/proc/<pid>/cwd` on Linux (`lsof` fallback on macOS). `PortalShell` restores saved tabs and active tab on boot and persists changes (debounced + `beforeunload`).
 - **Split panes inherit cwd & focused close:** splitting a terminal (`Ctrl+Shift+D`) opens the right pane in the focused pane's live working directory and shell. `Ctrl+Shift+W` closes the focused pane when split, or the tab when single.
+- **Resizable split panes (Brad):** draggable divider between split terminal panes (20–80% clamp, double-click or Enter/Space resets 50/50, arrow keys / Shift+arrows / Home / End, orange highlight on hover/drag/focus); refits xterm through the existing resize path.
+- **Terminal search toggles (Brad):** `Aa` (match case, `Alt+C`) and `.*` (regex, `Alt+R`) buttons in the search bar with regex pre-validation ("Invalid regex" state; note uppercase regex classes like `\S`/`\D`/`\W` need `Aa` on because xterm's `SearchAddon` lowercases when case-insensitive).
+- **Copy feedback (Brad):** `CopyButton` on command blocks and chat cards briefly shows a check and "Copied" (or "Failed") without shifting layout, still using `writeClipboardText`.
 
 ### Fixed
 - **Clipboard across PortalShell (D-01):** `GlassTerminal` (Ctrl+Shift+C / Ctrl+C selection / Ctrl+Shift+V / right-click), Blocks Copy, Chat Copy, and `ChatCards` now use `tauri-plugin-clipboard-manager` (`readClipboardText` / `writeClipboardText`) instead of `navigator.clipboard`, and `GlassTerminal` calls `e.preventDefault()` on Ctrl+Shift+C / Ctrl+C (selection) / Ctrl+Shift+V so WebKitGTK no longer double-pastes.
 - **Safety filter wider power-command forms (D-03):** blocks `echo reboot | sh`, `echo reboot | sudo bash`, `ssh localhost reboot`, `at now <<< reboot`, `echo 'reboot' | at now`, and `find … -exec reboot` (pinned in `tests/golden/adversarial.txt`).
 - **Docs (D-04):** recorded Timmy's verified PortalShell PSS numbers (software GL, median of 5): 229 MB at 1 terminal and 251 MB at 4 terminals vs v0.3.9's 301 MB and 324 MB (−24% / −23%).
 - **README glass version (N-20):** updated the three `glass 0.1.4` references in `README.md` to `glass 0.1.5`.
+- **Muted text contrast (Brad):** bumped `--pt-fg3` from `#6e6e6e` to `#8a8a8a` (6.08:1 on `#000`, ≥ 4.77:1 on dark surfaces), White theme `#8c8c8c` → `#666666` (5.74:1 on `#fff`), auto-nudged other themes to ≥ 4.5:1, and removed 0.45 opacity dimming on message action links.
+- **Settings focus rings (Brad):** all 18 text/select/textarea fields in `SettingsModal` are wrapped in `FocusRing` (native and `?forceSvg`).
+
+### Changed
+- **Command blocks (Brad):** tighter padding, G2 squircle action links with orange keyboard focus state.
+
+### Tests
+- `contrast.test.ts` asserts `--pt-fg3` ≥ 4.5:1, `focus.test.ts` covers all 18 `SettingsModal` fields, and new `dev2-ui.test.ts` covers the split divider, search toggles, and copy feedback (83/83 passing across 9 files).
 
 ## v0.4.0-dev1.2 — 2026-12-05
 

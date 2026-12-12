@@ -3,7 +3,7 @@
 A terminal with a local-AI (Ollama) agent. v0.3.9 was Electron; v0.4 is **Tauri 2 + Rust + React/TypeScript**,
 built to be much faster and smaller while keeping every v0.3.9 feature (tracked in [PARITY.md](PARITY.md)).
 
-Current milestone: **v0.4.0-dev2 (in progress)** (tab/session restore, split-pane cwd inheritance, full clipboard plugin wiring, **glass 0.1.5 sync**). See [CHANGELOG.md](CHANGELOG.md).
+Current milestone: **v0.4.0-dev2 (in progress)** (tab/session restore, resizable split panes with cwd inheritance, search case/regex toggles, copy feedback, WCAG AA muted contrast & Settings focus rings, full clipboard plugin wiring, **glass 0.1.5 sync**). See [CHANGELOG.md](CHANGELOG.md).
 
 **Platforms:** Linux and macOS. Windows is out of scope.
 
@@ -56,7 +56,7 @@ View, zoom and sidebar keys live in WebKit localStorage, which is a different pa
   with the usual Application Support / Caches dirs for the bundle id `org.portalterminal.PortalTerminal`.
 
 ## Shortcuts (dev2)
-Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+D split/unsplit pane (inherits cwd) · Ctrl+F find in terminal · Ctrl+Shift+W close focused pane or tab (needs terminal focus) ·
+Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+D split/unsplit pane (inherits cwd; drag divider 20–80%, double-click/Enter/Space resets 50/50, arrows resize) · Ctrl+F find in terminal (`Alt+C` match case, `Alt+R` regex) · Ctrl+Shift+W close focused pane or tab (needs terminal focus) ·
 Ctrl+` toggles Chat ↔ Split (from Terminal view it jumps to Chat, same as v0.3.9) ·
 Ctrl+Shift+C / Ctrl+Shift+V copy/paste · Ctrl+C copies when text is selected (and does
 not send SIGINT) · right-click copy/paste · Ctrl+= / Ctrl+- / Ctrl+0 zoom ·
@@ -72,7 +72,7 @@ refraction), with a plain-tint fallback on slow or missing GL and for reduced mo
   pills are stadiums. Each squircle is also clipped, so clicks outside the curve don't hit it.
 - **Look:** solid black background, no glint or specular highlights, orange `#FF7A1A` for accents only. Text on
   orange uses `--on-accent` (`#0A0A0A`, 7:1+).
-- **Focus:** text fields show a 2px accent ring that follows the shape (`ui/src/components/FocusRing.tsx`, or
+- **Focus & contrast:** muted text (`--pt-fg3`) meets WCAG AA (≥ 4.5:1) on every theme, and all text/select/textarea fields (including Settings) show a 2px accent ring that follows the shape (`ui/src/components/FocusRing.tsx`, or
   `focusRing` on `GlassPanel`).
 - **Test hooks:** `?glass=on|off|auto|fallback` and `?forceSvg` (SVG squircle path even where `corner-shape`
   works).
