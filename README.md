@@ -40,10 +40,10 @@ Rust >= 1.85, Node >= 20 (both platforms).
 Browser-only UI preview with a mock PTY: `npm --prefix ui run dev`, open http://localhost:5173.
 
 Tests: `cargo test --workspace` (real PTYs, golden vectors), `npm --prefix ui run build` (no-blur check + typecheck + bundle).
-Perf: `bench/run-baseline.sh` (see [bench/README.md](bench/README.md)) — the harness is Linux/Xvfb/xdotool today.
+Perf: `bench/run-baseline.sh` (see [bench/README.md](bench/README.md)) — Linux/Xvfb/xdotool, software rendering, median of 5: PortalShell 229 MB vs v0.3.9 301 MB at 1 terminal (−24%), 251 vs 324 MB at 4 terminals (−23%), `.deb` 2.9 vs 72 MiB, window appears ~0.13 vs 0.32–0.36 s.
 
 Data. `PORTAL_DATA_DIR` overrides the settings/session/chats folder. That folder is created
-only when those files are written (`settings_set`; session/chats persist in later milestones).
+only when those files are written (`settings_set`, `session_set`; chats persist in dev4).
 View, zoom and sidebar keys live in WebKit localStorage, which is a different path.
 
 - Linux settings/session/chats: `~/.config/Portal Terminal/` (same as v0.3.9, so a
@@ -55,8 +55,8 @@ View, zoom and sidebar keys live in WebKit localStorage, which is a different pa
 - macOS WebKit data (unverified): expected at `~/Library/WebKit/org.portalterminal.PortalTerminal/`,
   with the usual Application Support / Caches dirs for the bundle id `org.portalterminal.PortalTerminal`.
 
-## Shortcuts (dev1.2)
-Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+W close tab (needs terminal focus) ·
+## Shortcuts (dev2)
+Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+D split/unsplit pane (inherits cwd) · Ctrl+F find in terminal · Ctrl+Shift+W close focused pane or tab (needs terminal focus) ·
 Ctrl+` toggles Chat ↔ Split (from Terminal view it jumps to Chat, same as v0.3.9) ·
 Ctrl+Shift+C / Ctrl+Shift+V copy/paste · Ctrl+C copies when text is selected (and does
 not send SIGINT) · right-click copy/paste · Ctrl+= / Ctrl+- / Ctrl+0 zoom ·
@@ -66,7 +66,7 @@ Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?u
 to the page URL for Greg's App, which is what the benches use.
 
 **Liquid Glass (portal-glass 0.1.5 sync).** `ui/src/glass/` is a verbatim copy of
-[portal-glass](../portal-glass) `2b239bd`; edit it there and re-sync, not here. All glass is WebGL2 (an SDF with
+[portal-glass](../portal-glass) `e991481`; edit it there and re-sync, not here. All glass is WebGL2 (an SDF with
 refraction), with a plain-tint fallback on slow or missing GL and for reduced motion. There is no CSS blur.
 - **Shape:** G2 squircle corners everywhere. Native CSS `corner-shape` where supported, otherwise an SVG path, and
   pills are stadiums. Each squircle is also clipped, so clicks outside the curve don't hit it.
