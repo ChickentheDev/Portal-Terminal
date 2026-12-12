@@ -22,8 +22,23 @@ export const THEMES: Record<Settings['theme'], V039 & { label: string }> = {
 
 const hex = ([r, g, b]: number[]) => '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 const mixHex = (a: string, b: string, t: number) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
-/** Muted text (--pt-fg3) as AA (>= 4.5:1) on the theme's darkest and lightest surfaces: nudged toward the theme's own text colour,
- *  or toward white/black when that text colour is itself too weak (Solarized). The brand Black / White themes already pass unchanged. */
+/** Overlay tints (D2-06): hover / chip / field tints of up to 12% white (dark themes) or 12% black (light themes). */
+const TINT_WHITE = [255, 255, 255] as const, TINT_BLACK = [0, 0, 0] as const, TINT_MAX = 0.12;
+const overHex = (top: readonly number[], a: number, bottom: string) => hex(rgb(bottom).map((v, i) => v + (top[i] - v) * a));
+
+/** Every surface --pt-fg3 can sit on for a theme (D2-06): the base bg, the elevated bg2 / bg3 (plus the White theme's
+ *  glass base #e9edf2), and the base with a 12% overlay tint (12% white on dark themes, 12% black on White).
+ *  White also gets 12% black over its elevated surfaces. */
+export function fg3Surfaces(name: Settings['theme']): string[] {
+  const v = THEMES[name], light = name === 'light';
+  const base = [v.bg, v.bg2, v.bg3, ...(light ? ['#e9edf2'] : [])];
+  const out = [...base, overHex(light ? TINT_BLACK : TINT_WHITE, TINT_MAX, v.bg)];
+  if (light) for (const b of base.slice(1)) out.push(overHex(TINT_BLACK, TINT_MAX, b));
+  return out;
+}
+
+/** Muted text (--pt-fg3) as AA (>= 4.5:1) on all of `surfaces`: nudged toward the theme's own text colour,
+ *  or toward white/black when that text colour is itself too weak (Solarized). The brand Black theme already passes unchanged. */
 export function mutedText(fg3: string, fg: string, surfaces: string[], need = AA_TEXT + 0.1): string {
   const ok = (c: string) => surfaces.every((sf) => contrastRatio(c, sf) >= need);
   if (ok(fg3)) return fg3;
@@ -32,7 +47,7 @@ export function mutedText(fg3: string, fg: string, surfaces: string[], need = AA
   for (let i = 1; i <= 40; i++) { const c = mixHex(fg3, target, i / 40); if (ok(c)) return c; }
   return target;
 }
-export const themeFg3 = (name: Settings['theme']) => { const v = THEMES[name]; return mutedText(v.fg3, v.fg, [v.bg, v.bg2, v.bg3]); };
+export const themeFg3 = (name: Settings['theme']) => { const v = THEMES[name]; return mutedText(v.fg3, v.fg, fg3Surfaces(name)); };
 
 export interface GlassTheme {
   name: Settings['theme'];
@@ -72,7 +87,7 @@ export function accentRgba(g: GlassTheme, a: number) {
 export function themeVars(g: GlassTheme): Record<string, string> {
   const v = g.v, a = (hex: string, al: number) => { const [r, gg, b] = rgb(hex); return `rgba(${r},${gg},${b},${al})`; };
   return {
-    '--pt-fg': v.fg, '--pt-fg2': v.fg2, '--pt-fg3': mutedText(v.fg3, v.fg, [v.bg, v.bg2, v.bg3]), '--pt-ok': v.ok, '--pt-bad': v.err,
+    '--pt-fg': v.fg, '--pt-fg2': v.fg2, '--pt-fg3': themeFg3(g.name), '--pt-ok': v.ok, '--pt-bad': v.err,
     '--pt-line': a(v.line2, 0.45), '--pt-field': g.light ? 'rgba(0,0,0,.04)' : a(v.bg3, 0.35),
     '--pt-accent': g.accent,
     '--pt-inv-bg': v.invBg, '--pt-inv-fg': v.invFg, '--pt-bg3': a(v.bg3, 0.55),

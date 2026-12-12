@@ -6,7 +6,7 @@ import {
   TINT_COVERAGE, TINT_COVERAGE_APPLY, TINT_COVERAGE_DEFINES, TINT_COVERAGE_GLSL, TINT_COVERAGE_GLSL_EXPR, glslFloat, tintCoverage,
 } from '../tint';
 import { GLASS_FS } from '../shaders';
-import { THEMES, themeFg3 } from '../../components/themes';
+import { THEMES, fg3Surfaces, themeFg3 } from '../../components/themes';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const glassCss = read('../glass.css');
@@ -92,6 +92,37 @@ describe('other text pairs stay AA on black glass', () => {
       const v = THEMES[name], fg3 = themeFg3(name);
       for (const s of [v.bg, v.bg2, v.bg3]) expect(contrastRatio(fg3, s), `${name} ${fg3} on ${s}`).toBeGreaterThanOrEqual(AA_TEXT);
     }
+  });
+  // D2-06: Timmy found White 4.35:1 (12% black on #fff), Warp Dark 4.22:1 and One Dark 4.30:1 (12% white on the base).
+  // Independent check: composite the 12% overlay here rather than trusting fg3Surfaces.
+  const over12 = (top: number, bottom: string) => {
+    const n = parseInt(bottom.slice(1), 16);
+    return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (top - v) * 0.12).toString(16).padStart(2, '0')).join('');
+  };
+  const themeNames = Object.keys(THEMES) as (keyof typeof THEMES)[];
+  it('D2-06: every theme --pt-fg3 is AA on its base bg AND on a 12% overlay tint of the base', () => {
+    for (const name of themeNames) {
+      const v = THEMES[name], fg3 = themeFg3(name), light = name === 'light';
+      const tinted = over12(light ? 0 : 255, v.bg);
+      expect(contrastRatio(fg3, v.bg), `${name} ${fg3} on base ${v.bg}`).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrastRatio(fg3, tinted), `${name} ${fg3} on 12% ${light ? 'black' : 'white'} tint ${tinted}`).toBeGreaterThanOrEqual(AA_TEXT);
+      if (light) expect(contrastRatio(fg3, over12(255, v.bg)), `${name} on 12% white tint`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+  it('D2-06: every theme --pt-fg3 is AA on every surface fg3Surfaces lists (bg, bg2, bg3, tinted base)', () => {
+    for (const name of themeNames) {
+      const v = THEMES[name], fg3 = themeFg3(name), list = fg3Surfaces(name);
+      for (const b of [v.bg, v.bg2, v.bg3]) expect(list, `${name} lists ${b}`).toContain(b);
+      expect(list, `${name} lists the tinted base`).toContain(over12(name === 'light' ? 0 : 255, v.bg));
+      for (const s of list) expect(contrastRatio(fg3, s), `${name} ${fg3} on ${s}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+  it('D2-06: the themes Timmy flagged now pass (White, Warp Dark, One Dark)', () => {
+    expect(themeFg3('light').toLowerCase()).toBe('#585858');
+    expect(themeFg3('warp-dark').toLowerCase()).toBe('#a0a3a7');
+    expect(themeFg3('one-dark').toLowerCase()).toBe('#b3b6b9');
+    expect(contrastRatio(themeFg3('light'), over12(0, '#ffffff'))).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrastRatio('#666666', over12(0, '#ffffff'))).toBeLessThan(AA_TEXT); // the old White value (sanity: the check can fail)
   });
   it('--pt-fg (white) on translucent orange accents', () => {
     for (const p of orange) expect(contrastRatio(token(appCss, '--pt-fg'), p, '#000'), p).toBeGreaterThanOrEqual(AA_TEXT);
