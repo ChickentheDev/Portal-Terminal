@@ -23,7 +23,7 @@
 - **Command blocks (Brad):** tighter padding, G2 squircle action links with orange keyboard focus state.
 
 ### Tests
-- `contrast.test.ts` asserts `--pt-fg3` ≥ 4.5:1, `focus.test.ts` covers all 18 `SettingsModal` fields, and new `dev2-ui.test.ts` covers the split divider, search toggles, and copy feedback (83/83 passing across 9 files).
+- `contrast.test.ts` asserts `--pt-fg3` ≥ 4.5:1, `focus.test.ts` covers all 18 `SettingsModal` fields, and new `dev2-ui.test.ts` covers the split divider, search toggles, and copy feedback (86/86 passing across 9 files).
 
 ## v0.4.0-dev1.2 — 2026-12-05
 
