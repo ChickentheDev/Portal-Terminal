@@ -2,14 +2,14 @@
 // blocks rail, search bar, and 1–2 side-by-side panes per tab (v0.3.9 layout, Brad).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GlassPanel, useGlass, useSpring } from '../glass';
-import type { Settings } from '../api';
+import { writeClipboardText, type Settings } from '../api';
 import type { RendererKind } from '../terminal/xterm';
 import { Chip } from './controls';
 import { GlassTerminal, type BlockInfo, type PaneHandle, type PaneShortcut } from './GlassTerminal';
 import { GlassHiddenCtx, useGlassHidden, useUi } from './uiContext';
 import { corner } from './corners';
 
-export interface PaneInfo { title: string; blocks: (BlockInfo & { at: number })[]; running: string | null }
+export interface PaneInfo { title: string; blocks: (BlockInfo & { at: number })[]; running: string | null; cwd?: string | null; shell?: string | null }
 export interface TabState { key: number; panes: number[]; focused: number; closing?: number }
 
 interface Props {
@@ -109,7 +109,7 @@ function Blocks({ info, onRerun, onAsk }: { info?: PaneInfo; onRerun: (c: string
         <div key={b.at} className={`pt-block ${b.code ? 'bad' : ''}`}>
           <span className="pt-block-cmd">❯ {b.command || '(command)'}</span>
           <span className={`pt-block-st ${b.code ? 'bad' : 'ok'}`}>exit {b.code ?? '?'} · {fmtMs(b.ms)}</span>
-          <button className="pt-link" onClick={() => void navigator.clipboard?.writeText(b.command).catch(() => {})}>Copy</button>
+          <button className="pt-link" onClick={() => void writeClipboardText(b.command).catch(() => {})}>Copy</button>
           <button className="pt-link" onClick={() => onRerun(b.command)}>Rerun</button>
           {!!b.code && <button className="pt-link" onClick={() => onAsk(b)}>Explain</button>}
         </div>
@@ -193,7 +193,7 @@ function TabBody({ tab, active, p }: { tab: TabState; active: boolean; p: Props 
               </div>
             )}
             <GlassTerminal paneKey={k} visible={vis} focused={vis && focused} settings={p.settings} transparent={glass} mirror={glass && p.overlayOpen}
-              forceRenderer={p.forceRenderer}
+              cwd={p.panes[k]?.cwd} shell={p.panes[k]?.shell} forceRenderer={p.forceRenderer}
               onReady={p.onPaneEvent.ready} onTitle={p.onPaneEvent.title} onExit={p.onPaneEvent.exit} onBlock={p.onPaneEvent.block}
               onRunning={p.onPaneEvent.running} onRenderer={p.onRenderer} onShortcut={p.onShortcut} onFocus={(pk) => p.onFocusPane(tab.key, pk)} />
           </GlassPanel>

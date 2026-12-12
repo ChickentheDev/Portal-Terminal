@@ -190,3 +190,30 @@ pub fn term_ack(state: State<'_, AppState>, id: SessionId, bytes: usize) {
 pub fn term_list(state: State<'_, AppState>) -> Vec<SessionId> {
     state.pty.list()
 }
+
+/// Current working directory of a live PTY shell (Linux `/proc/<pid>/cwd`, macOS `lsof`).
+#[tauri::command]
+pub fn term_cwd(state: State<'_, AppState>, id: SessionId) -> Option<String> {
+    let pid = state.pty.pid(id).ok().flatten()?;
+    portal_core::session::process_cwd(pid)
+}
+
+/// Tab restore state (dev2): load `session.json` and replace missing cwds with startDir/$HOME.
+#[tauri::command]
+pub fn session_get(state: State<'_, AppState>) -> Option<portal_core::session::SessionState> {
+    let start_dir = state.settings.lock().unwrap().start_dir.clone();
+    let fallback = if !start_dir.is_empty() && std::path::Path::new(&start_dir).is_dir() {
+        start_dir
+    } else {
+        portal_core::paths::home_dir().to_string_lossy().into_owned()
+    };
+    portal_core::session::load_session(&portal_core::paths::session_file(), &fallback)
+}
+
+/// Tab restore state (dev2): save `session.json` atomically.
+#[tauri::command]
+pub fn session_set(session: portal_core::session::SessionState) -> Result<bool, String> {
+    portal_core::session::save_session(&portal_core::paths::session_file(), &session)
+        .map_err(|e| format!("could not save session: {e}"))?;
+    Ok(true)
+}

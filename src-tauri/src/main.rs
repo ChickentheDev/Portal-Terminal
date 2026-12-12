@@ -86,6 +86,9 @@ fn main() {
             commands::term_kill,
             commands::term_ack,
             commands::term_list,
+            commands::term_cwd,
+            commands::session_get,
+            commands::session_set,
             commands::ui_set_zoom,
         ])
         .build(tauri::generate_context!())

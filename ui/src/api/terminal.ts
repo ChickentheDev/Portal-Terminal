@@ -15,6 +15,7 @@ export interface TermSession extends SpawnResult {
   writeBinary(data: string): void;
   resize(cols: number, rows: number): void;
   ack(bytes: number): void;
+  cwd(): Promise<string | null>;
   kill(): Promise<boolean>;
 }
 
@@ -44,8 +45,12 @@ export async function createTerminal(args: TermCreateArgs, h: TermHandlers): Pro
     },
     resize: (cols, rows) => { void invoke('term_resize', { id, cols, rows }).catch(() => {}); },
     ack: (bytes) => { void invoke('term_ack', { id, bytes }).catch(() => {}); },
+    cwd: () => invoke<string | null>('term_cwd', { id }).catch(() => null),
     kill: () => invoke<boolean>('term_kill', { id }),
   };
 }
 
 export const listTerminals = (): Promise<SessionId[]> => (inTauri() ? invoke('term_list') : Promise.resolve([]));
+
+export const getTerminalCwd = (id: SessionId): Promise<string | null> =>
+  inTauri() ? invoke<string | null>('term_cwd', { id }).catch(() => null) : Promise.resolve(null);

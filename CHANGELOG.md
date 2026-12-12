@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.0-dev2 (in progress) — 2026-12-12
+
+### Added
+- **Tab/session restore (`session_get` / `session_set` / `term_cwd`):** `portal-core::session` now loads and atomically saves `session.json` (tmp+rename, missing cwds fall back to `startDir`/`$HOME`, split partners are never saved). `term_cwd` reads `/proc/<pid>/cwd` on Linux (`lsof` fallback on macOS). `PortalShell` restores saved tabs and active tab on boot and persists changes (debounced + `beforeunload`).
+- **Split panes inherit cwd & focused close:** splitting a terminal (`Ctrl+Shift+D`) opens the right pane in the focused pane's live working directory and shell. `Ctrl+Shift+W` closes the focused pane when split, or the tab when single.
+
+### Fixed
+- **Clipboard across PortalShell:** `GlassTerminal` (Ctrl+Shift+C / Ctrl+C selection / Ctrl+Shift+V / right-click), Blocks Copy, Chat Copy, and `ChatCards` now all use `tauri-plugin-clipboard-manager` (`readClipboardText` / `writeClipboardText`) instead of `navigator.clipboard`, fixing WebKitGTK copy/paste.
+- **README glass version (N-20):** updated the three `glass 0.1.4` references in `README.md` to `glass 0.1.5`.
+
 ## v0.4.0-dev1.2 — 2026-12-05
 
 Timmy's QA of 74bcf87 (conditional pass): renderer, safety filter, clipboard, signals,

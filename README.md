@@ -3,7 +3,7 @@
 A terminal with a local-AI (Ollama) agent. v0.3.9 was Electron; v0.4 is **Tauri 2 + Rust + React/TypeScript**,
 built to be much faster and smaller while keeping every v0.3.9 feature (tracked in [PARITY.md](PARITY.md)).
 
-Current milestone: **v0.4.0-dev1.2** (core terminal + PortalShell, **glass 0.1.4 sync**). See [CHANGELOG.md](CHANGELOG.md).
+Current milestone: **v0.4.0-dev2 (in progress)** (tab/session restore, split-pane cwd inheritance, full clipboard plugin wiring, **glass 0.1.5 sync**). See [CHANGELOG.md](CHANGELOG.md).
 
 **Platforms:** Linux and macOS. Windows is out of scope.
 
@@ -65,7 +65,7 @@ Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
 Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?ui=dev1`
 to the page URL for Greg's App, which is what the benches use.
 
-**Liquid Glass (portal-glass 0.1.4 sync).** `ui/src/glass/` is a verbatim copy of
+**Liquid Glass (portal-glass 0.1.5 sync).** `ui/src/glass/` is a verbatim copy of
 [portal-glass](../portal-glass) `2b239bd`; edit it there and re-sync, not here. All glass is WebGL2 (an SDF with
 refraction), with a plain-tint fallback on slow or missing GL and for reduced motion. There is no CSS blur.
 - **Shape:** G2 squircle corners everywhere. Native CSS `corner-shape` where supported, otherwise an SVG path, and
@@ -80,8 +80,8 @@ refraction), with a plain-tint fallback on slow or missing GL and for reduced mo
 ## Roadmap
 | Milestone | Scope |
 |---|---|
-| **dev1 / dev1.2** (this) | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.4 (G2 squircles, solid black, focus rings, --on-accent 7:1+), safety filter, clipboard plugin, perf baseline |
-| dev2 | Terminal features: split panes, search, blocks rail, nano autocomplete, tab/session restore, settings UI, typing-latency probe |
+| dev1 / dev1.2 | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.5 (G2 squircles, solid black, focus rings, --on-accent 7:1+, single-source tint coverage), safety filter, clipboard plugin, Vitest, perf baseline |
+| **dev2** (this, in progress) | Terminal features: split panes (cwd inheritance, focused close), search, blocks rail, clipboard plugin across PortalShell, tab/session restore (`session_get`/`session_set`/`term_cwd`), nano autocomplete, settings UI, typing-latency probe |
 | dev3 | Project tools: git chip/diff/PR helpers (git2), file tree (notify), folder pickers |
 | dev4 | AI: Ollama chat streaming, agent tools + approvals + safety filter, model manager, fallback chain, slash commands, chats |
 | v0.4.0 | Liquid Glass + animations, packaging (deb/rpm/AppImage/Flatpak on Linux, dmg/app on macOS), install.sh, single instance |

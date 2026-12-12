@@ -26,3 +26,4 @@ pub fn data_dir() -> PathBuf {
 pub fn settings_file() -> PathBuf { data_dir().join("settings.json") }
 pub fn session_file() -> PathBuf { data_dir().join("session.json") }
 pub fn chats_dir() -> PathBuf { data_dir().join("chats") }
+pub fn home_dir() -> PathBuf { dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")) }

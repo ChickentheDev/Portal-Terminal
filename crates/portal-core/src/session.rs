@@ -59,6 +59,64 @@ pub fn sanitize_session(mut s: SessionState, exists: impl Fn(&str) -> bool, defa
     s
 }
 
+/// Load and sanitize `session.json`. Returns `None` if missing or corrupt.
+pub fn load_session(path: &std::path::Path, default_dir: &str) -> Option<SessionState> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let parsed = parse_session(&raw)?;
+    Some(sanitize_session(parsed, |p| std::path::Path::new(p).is_dir(), default_dir))
+}
+
+/// Save `session.json` atomically (tmp + rename), normalizing version, tab cap and activeTab.
+pub fn save_session(path: &std::path::Path, state: &SessionState) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
+    let tabs: Vec<SavedTab> = state.tabs.iter()
+        .filter(|t| !t.cwd.is_empty() && t.cwd.len() <= MAX_PATH_LEN && t.shell.len() <= MAX_PATH_LEN)
+        .take(MAX_TABS)
+        .cloned()
+        .collect();
+    let active_tab = if tabs.is_empty() { 0 } else { state.active_tab.min(tabs.len() - 1) };
+    let clean = SessionState {
+        version: CURRENT_VERSION,
+        chat_id: if state.chat_id.is_empty() { "default".into() } else { state.chat_id.clone() },
+        tabs,
+        active_tab,
+        updated: state.updated,
+    };
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&clean)?)?;
+    std::fs::rename(tmp, path)
+}
+
+/// Best-effort current working directory of a live shell process.
+pub fn process_cwd(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let p = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
+        if p.is_dir() { return p.to_str().map(str::to_owned); }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("lsof")
+            .args(["-a", "-d", "cwd", "-Fn", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
+        if !out.status.success() { return None; }
+        let s = String::from_utf8_lossy(&out.stdout);
+        for line in s.lines() {
+            if let Some(rest) = line.strip_prefix('n') {
+                if std::path::Path::new(rest).is_dir() { return Some(rest.to_owned()); }
+            }
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +144,38 @@ mod tests {
         let s = sanitize_session(s, |p| p == "/d0", "/home/me");
         assert_eq!(s.tabs[0].cwd, "/d0");
         assert_eq!(s.tabs[1].cwd, "/home/me");
+    }
+
+    #[test]
+    fn saves_loads_and_sanitizes_on_disk() {
+        let dir = std::env::temp_dir().join(format!("portal-session-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("session.json");
+        let existing = std::env::temp_dir().to_string_lossy().into_owned();
+        let state = SessionState {
+            version: 99,
+            chat_id: "".into(),
+            tabs: vec![
+                SavedTab { cwd: existing.clone(), shell: "/bin/bash".into() },
+                SavedTab { cwd: "/definitely/missing/portal/path".into(), shell: "".into() },
+            ],
+            active_tab: 5,
+            updated: 12345,
+        };
+        save_session(&file, &state).unwrap();
+        let loaded = load_session(&file, "/fallback").unwrap();
+        assert_eq!(loaded.version, CURRENT_VERSION);
+        assert_eq!(loaded.chat_id, "default");
+        assert_eq!(loaded.active_tab, 1);
+        assert_eq!(loaded.tabs[0].cwd, existing);
+        assert_eq!(loaded.tabs[1].cwd, "/fallback");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_own_process_cwd() {
+        let cwd = process_cwd(std::process::id()).unwrap();
+        assert!(std::path::Path::new(&cwd).is_dir());
     }
 }

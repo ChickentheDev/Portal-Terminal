@@ -114,6 +114,9 @@ export interface Commands {
   term_kill: [{ id: SessionId }, boolean];
   term_ack: [{ id: SessionId; bytes: number }, void];
   term_list: [Record<string, never>, SessionId[]];
+  term_cwd: [{ id: SessionId }, string | null];
+  session_get: [Record<string, never>, SessionState | null];
+  session_set: [{ session: SessionState }, boolean];
   /** Page zoom factor, clamped 0.25..5; returns the applied factor. */
   ui_set_zoom: [{ factor: number }, number];
 
@@ -228,3 +231,18 @@ export interface FileEntry {
 /** Ask-first (default) vs auto-run. */
 export type AutoMode = 'ask' | 'auto';
 export interface AutoSettings { mode: AutoMode }
+
+/** One saved terminal tab in `session.json` (split partners are never saved). */
+export interface SavedTab {
+  cwd: string;
+  shell: string;
+}
+
+/** Tab restore state (`session_get` / `session_set`, v0.3.9 `session.json` format). */
+export interface SessionState {
+  version: number;
+  chatId: string;
+  tabs: SavedTab[];
+  activeTab: number;
+  updated: number;
+}

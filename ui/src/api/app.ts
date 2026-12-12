@@ -1,5 +1,5 @@
 import { inTauri, invoke } from './transport';
-import type { AppInfo, Settings } from './types';
+import type { AppInfo, SessionState, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   host: 'http://127.0.0.1:11434', model: 'hermes3:8b', ctx: 8192, maxSteps: 15, timeout: 120,
@@ -39,4 +39,22 @@ export const setZoom = (factor: number): Promise<number> => {
   if (inTauri()) return invoke<number>('ui_set_zoom', { factor: f });
   (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = String(f);
   return Promise.resolve(f);
+};
+
+// Tab restore state (dev2: session_get / session_set; browser preview uses localStorage).
+const MOCK_SESSION_KEY = 'portal.mock.session';
+export const getSession = (): Promise<SessionState | null> => {
+  if (inTauri()) return invoke<SessionState | null>('session_get');
+  try {
+    const raw = localStorage.getItem(MOCK_SESSION_KEY);
+    if (!raw) return Promise.resolve(null);
+    const parsed = JSON.parse(raw) as SessionState;
+    return Promise.resolve(parsed && parsed.version === 1 && Array.isArray(parsed.tabs) ? parsed : null);
+  } catch { return Promise.resolve(null); }
+};
+
+export const setSession = (session: SessionState): Promise<boolean> => {
+  if (inTauri()) return invoke<boolean>('session_set', { session });
+  try { localStorage.setItem(MOCK_SESSION_KEY, JSON.stringify(session)); } catch { /* ignore */ }
+  return Promise.resolve(true);
 };

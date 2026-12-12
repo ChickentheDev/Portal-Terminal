@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import type { ChatMsg, Decision } from './preview';
 
-export const copyText = (t: string) => void navigator.clipboard?.writeText(t).catch(() => {});
+import { writeClipboardText } from '../api';
+export const copyText = (t: string) => void writeClipboardText(t).catch(() => {});
 
 export interface CardHandlers {
   onSendToTerminal: (cmd: string) => void;

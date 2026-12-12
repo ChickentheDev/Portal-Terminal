@@ -4,7 +4,7 @@
 // settings_get, app_info. Chats/agent/approvals/git run on the mock in chatApi.ts until dev2-dev4,
 // file tree + git (dev3). Settings save through Greg's settings_set (mock: localStorage).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, gitStatus, toolDecide, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
+import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
 import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/xterm';
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
@@ -148,14 +148,20 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [lastBlock, setLastBlock] = useState<BlockInfo | null>(null);
   const seq = useRef(0);
   const handles = useRef(new Map<number, PaneHandle>());
-  const newPane = () => { const k = ++seq.current; setPanes((p) => ({ ...p, [k]: { title: '', blocks: [], running: null } })); return k; };
+  const panesRef = useRef(panes); panesRef.current = panes;
+  const activeRef = useRef(active); activeRef.current = active;
+  const newPane = (opts?: { cwd?: string | null; shell?: string | null }) => {
+    const k = ++seq.current;
+    setPanes((p) => ({ ...p, [k]: { title: '', blocks: [], running: null, cwd: opts?.cwd ?? null, shell: opts?.shell ?? null } }));
+    return k;
+  };
   const dropPanes = (keys: number[]) => {
     keys.forEach((k) => handles.current.delete(k));
     setPanes((p) => { const n = { ...p }; keys.forEach((k) => delete n[k]); return n; });
   };
 
-  const newTab = useCallback((reveal: boolean = true) => {
-    const pk = newPane();
+  const newTab = useCallback((reveal: boolean = true, opts?: { cwd?: string | null; shell?: string | null }) => {
+    const pk = newPane(opts);
     const key = ++seq.current;
     setTabs((t) => [...t, { key, panes: [pk], focused: pk }]);
     setActive(key);
@@ -171,12 +177,26 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     setActive((a) => (a === key ? (rest[Math.min(i, rest.length - 1)]?.key ?? null) : a));
   }, []);
   const split = useCallback((tabKey: number) => {
-    setTabs((ts) => ts.map((t) => {
-      if (t.key !== tabKey) return t;
-      if (t.panes.length === 1) { const pk = newPane(); return { ...t, panes: [t.panes[0], pk], focused: pk }; }
-      if (t.closing != null) return t;
-      return { ...t, closing: t.panes[1], focused: t.panes[0] }; // Unsplit closes the right pane
-    }));
+    const cur = tabsRef.current.find((t) => t.key === tabKey);
+    if (!cur) return;
+    if (cur.panes.length > 1) {
+      if (cur.closing != null) return;
+      setTabs((ts) => ts.map((t) => (t.key === tabKey ? { ...t, closing: t.panes[1], focused: t.panes[0] } : t)));
+      return;
+    }
+    const srcPane = cur.focused;
+    const h = handles.current.get(srcPane);
+    const fallbackCwd = panesRef.current[srcPane]?.cwd ?? null;
+    const shell = h?.session?.shell || panesRef.current[srcPane]?.shell || null;
+    const openRight = (dir: string | null) => {
+      setTabs((ts) => ts.map((t) => {
+        if (t.key !== tabKey || t.panes.length !== 1) return t;
+        const pk = newPane({ cwd: dir, shell });
+        return { ...t, panes: [t.panes[0], pk], focused: pk };
+      }));
+    };
+    if (h?.session) void h.session.cwd().then((d) => openRight(d ?? fallbackCwd)).catch(() => openRight(fallbackCwd));
+    else openRight(fallbackCwd);
   }, []);
   const paneClosed = useCallback((tabKey: number, paneKey: number) => {
     setTabs((ts) => ts.map((t) => (t.key === tabKey && t.panes.includes(paneKey)
@@ -215,7 +235,70 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     running: (k: number, c: string | null) => setPanes((p) => (p[k] ? { ...p, [k]: { ...p[k], running: c } } : p)),
   }), [closePane, closeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (seq.current === 0) newTab(false); }, [newTab]); // first tab keeps the saved view (Chat stays Chat)
+  // Tab restore (dev2): load saved tabs from session.json on boot; fall back to one fresh tab.
+  const sessionRestored = useRef(false);
+  useEffect(() => {
+    if (sessionRestored.current) return;
+    sessionRestored.current = true;
+    let cancelled = false;
+    void getSession().then((saved) => {
+      if (cancelled || seq.current > 0) return;
+      if (saved && saved.tabs.length > 0) {
+        const nextTabs: TabState[] = [];
+        const nextPanes: Record<number, PaneInfo> = {};
+        for (const st of saved.tabs) {
+          const pk = ++seq.current;
+          const tk = ++seq.current;
+          nextPanes[pk] = { title: '', blocks: [], running: null, cwd: st.cwd || null, shell: st.shell || null };
+          nextTabs.push({ key: tk, panes: [pk], focused: pk });
+        }
+        setPanes((p) => ({ ...p, ...nextPanes }));
+        setTabs(nextTabs);
+        const idx = Math.min(Math.max(0, saved.activeTab | 0), nextTabs.length - 1);
+        setActive(nextTabs[idx].key);
+      } else {
+        newTab(false);
+      }
+    }).catch(() => { if (!cancelled && seq.current === 0) newTab(false); });
+    return () => { cancelled = true; };
+  }, [newTab]);
+
+  // Persist tab restore state (primary pane per tab; split partners are never saved).
+  const persistSession = useCallback(async () => {
+    const list = tabsRef.current;
+    if (!list.length) return;
+    const savedTabs = await Promise.all(list.map(async (t) => {
+      const pk = t.panes[0];
+      const h = handles.current.get(pk);
+      const info = panesRef.current[pk];
+      const liveCwd = h?.session ? await h.session.cwd().catch(() => null) : null;
+      const dir = liveCwd || info?.cwd || settings.startDir || '';
+      const shell = h?.session?.shell || info?.shell || '';
+      return { cwd: dir, shell };
+    }));
+    const valid = savedTabs.filter((x) => x.cwd.length > 0);
+    if (!valid.length) return;
+    const activeIdx = Math.max(0, list.findIndex((t) => t.key === activeRef.current));
+    await setSession({
+      version: 1,
+      chatId: chatIdRef.current || 'default',
+      tabs: valid,
+      activeTab: Math.min(activeIdx, valid.length - 1),
+      updated: Date.now(),
+    }).catch(() => {});
+  }, [settings.startDir]);
+
+  useEffect(() => {
+    if (!tabs.length) return;
+    const t = window.setTimeout(() => { void persistSession(); }, 400);
+    return () => window.clearTimeout(t);
+  }, [tabs, active, persistSession]);
+
+  useEffect(() => {
+    const flush = () => { void persistSession(); };
+    window.addEventListener('beforeunload', flush);
+    return () => window.removeEventListener('beforeunload', flush);
+  }, [persistSession]);
   const activeTab = tabs.find((t) => t.key === active) ?? null;
   const activeHandle = activeTab ? handles.current.get(activeTab.focused) : undefined;
 
@@ -319,7 +402,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     setMessages((ms) => ms.map((x) => (x.id === id && (x.role === 'approval' || x.role === 'diff') ? { ...x, state: d } : x)));
     if (m.callId) void toolDecide({ id: m.callId, decision: d === 'denied' ? 'deny' : 'approve', ...(d === 'always' ? { remember: true } : null) }).catch(() => {});
   };
-  const copyChat = () => { void navigator.clipboard?.writeText(chatMarkdown()).catch(() => {}); flash('Chat copied'); };
+  const copyChat = () => { void writeClipboardText(chatMarkdown()).catch(() => {}); flash('Chat copied'); };
   const askAi = (text: string) => {
     setViewRaw((v) => (v === 'term' ? 'split' : v));
     setDraft((d) => `${d ? d + '\n\n' : ''}\`\`\`\n${text}\n\`\`\`\nWhat does this mean?`);
@@ -337,7 +420,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const onPaneShortcut = useCallback((pk: number, a: PaneShortcut) => {
     const t = tabOfPane(pk);
     if (a === 'newTab') newTab();
-    else if (a === 'closeTab' && t) closeTab(t.key);
+    else if (a === 'closeTab' && t) { if (t.panes.length > 1) closePane(t.key, pk); else closeTab(t.key); }
     else if (a === 'toggleView') toggleView();
     else if (a === 'split' && t) split(t.key);
     else if (a === 'search') setSearchOpen(true);
@@ -399,7 +482,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     { label: 'Open settings', keys: 'Ctrl+,', run: openSettings },
     { label: layout === 'stacked' ? 'Layout: chat beside the terminal' : 'Layout: chat above the terminal (v0.3.9)', keywords: 'side by side stacked layout', run: () => setLayout((l) => (l === 'stacked' ? 'side' : 'stacked')) },
     { label: 'Copy chat', run: copyChat },
-    { label: 'Copy last code block', keys: 'Ctrl+Shift+C', keywords: 'code copy clipboard', run: () => { const c = [...messages].reverse().find((m) => m.role === 'ai' && m.code); if (c && c.role === 'ai') { void navigator.clipboard?.writeText(c.code!).catch(() => {}); flash('Code copied'); } } },
+    { label: 'Copy last code block', keys: 'Ctrl+Shift+C', keywords: 'code copy clipboard', run: () => { const c = [...messages].reverse().find((m) => m.role === 'ai' && m.code); if (c && c.role === 'ai') { void writeClipboardText(c.code!).catch(() => {}); flash('Code copied'); } } },
     { label: 'Export chat', note: 'dev4', run: () => flash('Export arrives with chats in dev4') },
     { label: 'Ask AI about terminal selection', run: () => { const x = activeHandle?.xterm; if (x) askAi(x.term.getSelection() || '(no selection)'); } },
     { label: 'Pull current agent model', note: 'dev4', run: () => flash('Model pulls arrive in dev4') },
@@ -427,6 +510,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
       },
       dims: () => (activeTab ? activeTab.panes.map((k) => { const x = handles.current.get(k)?.xterm?.term; return x ? { pane: k, cols: x.cols, rows: x.rows } : null; }) : []),
       newTab: () => newTab(),
+      saveSession: () => persistSession(),
       zoomLevel: () => zoom.current,
       split: () => activeTab && split(activeTab.key),
       setView,

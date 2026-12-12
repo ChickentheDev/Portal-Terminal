@@ -12,7 +12,7 @@
 //    useGlassSource so the overlay glass refracts real terminal text. Closed overlay =
 //    no copies. DOM renderer = nothing to copy (overlay shows base glass + backdrop).
 import { useEffect, useRef } from 'react';
-import { createTerminal, type OscEvent, type Settings, type TermSession } from '../api';
+import { createTerminal, readClipboardText, writeClipboardText, type OscEvent, type Settings, type TermSession } from '../api';
 import type { RendererKind, XtermBundle } from '../terminal/xterm';
 import { useGlassSource } from '../glass';
 import { MONO_STACKS, TERM_THEMES } from '../terminal/themes';
@@ -45,6 +45,7 @@ interface Props {
   /** An overlay (palette / Settings) is open over WebGL2 glass: mirror the canvas into the glass scene. */
   mirror: boolean;
   cwd?: string | null;
+  shell?: string | null;
   forceRenderer: RendererKind | null;
   onReady: (key: number, h: PaneHandle) => void;
   onTitle: (key: number, title: string) => void;
@@ -128,8 +129,8 @@ export function GlassTerminal(p: Props) {
       }
     };
 
-    const copy = () => { const t = term.getSelection(); if (t) void navigator.clipboard?.writeText(t).catch(() => {}); };
-    const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) term.paste(t); } catch { /* clipboard plugin later */ } };
+    const copy = () => { const t = term.getSelection(); if (t) void writeClipboardText(t).catch(() => {}); };
+    const paste = async () => { try { const t = await readClipboardText(); if (t) term.paste(t); } catch { /* clipboard unavailable */ } };
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown') return true;
       const mod = e.ctrlKey || e.metaKey;
@@ -157,7 +158,7 @@ export function GlassTerminal(p: Props) {
     // StrictMode-safe (same as Greg's TerminalPane): defer the spawn one macrotask so
     // the dev double-mount's cleanup cancels it before any PTY exists.
     const spawnTimer = window.setTimeout(() => createTerminal(
-      { cols: term.cols, rows: term.rows, cwd: p.cwd ?? (p.settings.startDir || null) },
+      { cols: term.cols, rows: term.rows, cwd: p.cwd ?? (p.settings.startDir || null), ...(p.shell ? { shell: p.shell } : null) },
       {
         onData: (bytes) => {
           if (disposed) return; // late frames for a pane React already unmounted (StrictMode, fast close)
