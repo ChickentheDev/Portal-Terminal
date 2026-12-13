@@ -33,7 +33,8 @@ npx tauri build --bundles deb,rpm,appimage   # packages in target/release/bundle
 ### macOS
 Install Xcode Command Line Tools (`xcode-select --install`). Rust >= 1.85, Node >= 20. The webview is
 WKWebView (no WebKitGTK packages). Same `npm run dev` / `npm run build:ui` flow as Linux.
-A `.dmg` / `.app` bundle target is not in `tauri.conf.json` yet (Linux-only targets today).
+Bundle targets in `tauri.conf.json` now include `dmg` and `app` alongside `deb`, `rpm`, and `appimage`. On a Mac, `npm run build:ui && npx tauri build --bundles dmg,app` writes packages to `target/release/bundle/`.
+Prebuilt installers are produced by the GitHub Actions release workflow (`.github/workflows/release.yml`): it runs on `v*` tag pushes, or manually with a release tag (e.g. `v0.4.0`), and attaches the macOS `.dmg` + zipped `.app` (Apple Silicon, `macos-latest`) and Linux `.deb`, `.rpm`, `.AppImage` (`ubuntu-22.04`, x86_64) to that GitHub release. The macOS builds are not signed or notarized with an Apple Developer ID yet, so on first launch use right-click → **Open** (or allow it under System Settings → Privacy & Security).
 The default shell is zsh via `$SHELL`; bash/zsh/fish integration scripts are already bundled.
 
 Rust >= 1.85, Node >= 20 (both platforms).

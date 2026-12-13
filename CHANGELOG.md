@@ -3,6 +3,7 @@
 ## v0.4.0-dev2 (in progress) — 2026-12-12
 
 ### Added
+- **GitHub Actions release workflow (macOS + Linux):** added `.github/workflows/release.yml` (runs on `v*` tag pushes or manual dispatch with a `tag` input) and `dmg`/`app` to `bundle.targets` in `tauri.conf.json` (with the existing `icon.icns`). It builds macOS `.dmg` + zipped `.app` on `macos-latest` (Apple Silicon) and Linux `.deb`/`.rpm`/`.AppImage` on `ubuntu-22.04` (x86_64), then uploads them to the matching GitHub release. macOS builds are not Developer ID signed/notarized yet.
 - **Tab/session restore (`session_get` / `session_set` / `term_cwd`):** `portal-core::session` now loads and atomically saves `session.json` (tmp+rename, missing cwds fall back to `startDir`/`$HOME`, split partners are never saved). `term_cwd` reads `/proc/<pid>/cwd` on Linux (`lsof` fallback on macOS). `PortalShell` restores saved tabs and active tab on boot and persists changes (debounced + `beforeunload`).
 - **Split panes inherit cwd & focused close:** splitting a terminal (`Ctrl+Shift+D`) opens the right pane in the focused pane's live working directory and shell. `Ctrl+Shift+W` closes the focused pane when split, or the tab when single.
 - **Resizable split panes (Brad):** draggable divider between split terminal panes (20–80% clamp, double-click or Enter/Space resets 50/50, arrow keys / Shift+arrows / Home / End, orange highlight on hover/drag/focus); refits xterm through the existing resize path.
