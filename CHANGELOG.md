@@ -21,6 +21,7 @@
 - **Safety filter pipe-to-exec forms (D2-07):** blocks `echo reboot | /bin/sh`, `| env sh`, `| busybox sh`, `| xargs sh -c`, `echo poweroff | sudo -i`, and `echo reboot | ssh host`, while allowing `cat shutdown.md | sh -n` (pinned in `tests/golden/adversarial.txt`, 80 vectors).
 
 ### Changed
+- **v0.4.0 README & visual assets (Fred):** replaced `README.md` with the v0.4.0 release README (live installer links, sha256 checksums, verified PortalShell numbers, honest v0.4.0 vs upcoming scope, and `.deb` size updated to the released `2.76 MiB`) and added `assets/` (`readme-hero.png`, `social-preview.png`, four live `.deb` screenshots, and `PROVENANCE.md`).
 - **Version bump to 0.4.0:** bumped the package version from `0.4.0-dev1` to `0.4.0` in `Cargo.toml` (workspace), `Cargo.lock`, `package.json`, `package-lock.json`, `ui/package.json`, `ui/package-lock.json`, and `src-tauri/tauri.conf.json`, plus the UI fallback/mock version strings in `ui/src/App.tsx` and `ui/src/api/app.ts`. Release installers on the `v0.4.0` GitHub release now carry clean `0.4.0` filenames (e.g. `Portal.Terminal_0.4.0_aarch64.dmg`, `Portal.Terminal_0.4.0_amd64.deb`) instead of `0.4.0-dev1`.
 - **Command blocks (Brad):** tighter padding, G2 squircle action links with orange keyboard focus state.
 

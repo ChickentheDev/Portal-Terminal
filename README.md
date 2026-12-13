@@ -1,91 +1,206 @@
-# Portal Terminal v0.4 (rewrite in progress)
+<p align="center">
+  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.0: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
+</p>
 
-A terminal with a local-AI (Ollama) agent. v0.3.9 was Electron; v0.4 is **Tauri 2 + Rust + React/TypeScript**,
-built to be much faster and smaller while keeping every v0.3.9 feature (tracked in [PARITY.md](PARITY.md)).
+# Portal Terminal
 
-Current milestone: **v0.4.0-dev2 (in progress)** (tab/session restore, resizable split panes with cwd inheritance, search case/regex toggles, copy feedback, WCAG AA muted contrast & Settings focus rings, full clipboard plugin wiring, **glass 0.1.5 sync**). See [CHANGELOG.md](CHANGELOG.md).
+Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. A local Ollama agent that asks before it runs commands is the next big milestone.
 
-**Platforms:** Linux and macOS. Windows is out of scope.
+**[Download v0.4.0](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.0)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
-## Stack
-- **Rust** (`crates/portal-core`): PTY sessions (portable-pty), OSC 133 shell integration for bash/zsh/fish,
-  settings/session files, agent safety filter. Later: git2, notify, reqwest + tokio for Ollama.
-- **Tauri 2** (`src-tauri`): typed commands + binary channels, WebKitGTK on Linux, WKWebView on macOS.
-- **UI** (`ui/`): React 18, Vite 6, xterm.js 5.5. Renderer policy: WebGL on hardware GL for visible panes (context budget 6); DOM when there is no hardware GL; canvas only if `PORTAL_RENDERER=canvas` forces it. Context loss falls back to DOM. Liquid Glass in WebGL2 (no CSS blur); on DOM there is no terminal mirror texture.
-- Design and the full command/event contract: [ARCHITECTURE.md](ARCHITECTURE.md). TS types: `ui/src/api/types.ts`.
+> **Status:** v0.4.0 is the terminal release. The chat panel, file tree, and git chip are in the UI but have no backend yet, so they do not work. See [What is not in v0.4.0](#what-is-not-in-v040).
 
-## Build and run
+## Install
 
-### Linux
-System packages (Debian/Ubuntu):
+Pick the package for your system from the [v0.4.0 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.0).
+
+| Platform | File | Status |
+|---|---|---|
+| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.0_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.deb) | Tested on Linux |
+| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.0-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal-0.4.0-1.x86_64.rpm) | Built by CI, install not yet tested |
+| Any Linux (x86_64) | [`Portal.Terminal_0.4.0_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.AppImage) | Built by CI, not yet tested |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.dmg) | Built by CI, **not yet tested on a Mac** |
+| macOS (Apple Silicon) | [`Portal.Terminal_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_aarch64.app.zip) | Built by CI, **not yet tested on a Mac** |
+
+**Debian or Ubuntu**
+
+```bash
+sudo apt install ./Portal.Terminal_0.4.0_amd64.deb
+```
+
+The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
+
+**Fedora and other RPM distros**
+
+```bash
+sudo dnf install ./Portal.Terminal-0.4.0-1.x86_64.rpm
+```
+
+**AppImage**
+
+```bash
+chmod +x Portal.Terminal_0.4.0_amd64.AppImage
+./Portal.Terminal_0.4.0_amd64.AppImage
+```
+
+**macOS (Apple Silicon only)**
+
+The macOS builds are ad-hoc signed. They are not signed with an Apple Developer ID and not notarized. On first launch, right-click the app and choose **Open**, or allow it under System Settings → Privacy & Security. The macOS builds have not been run on Mac hardware yet, so expect rough edges and please [open an issue](https://github.com/ChickentheDev/Portal-Terminal/issues) if you find one.
+
+<details>
+<summary>SHA-256 checksums</summary>
+
+```
+a1211c9a5775b27699ae94aada8fda19d622655f57d068672e4dfa139d70d919  Portal.Terminal_0.4.0_amd64.deb
+7111c3252f731b1c7d0db07ff338a6cd4554fce0a5f64ef38fea7c62c597b714  Portal.Terminal-0.4.0-1.x86_64.rpm
+737d6dd29f0f710289ee852ff5222d43ec7b6ec279120975821384a98ea899bd  Portal.Terminal_0.4.0_amd64.AppImage
+cd3d3ad3440222a7ab4b4ccdfdc189a5b4f34a9cef337afb8815569b7fbc3b73  Portal.Terminal_0.4.0_aarch64.dmg
+8e18ae4cce40b3710cc95278b5cfceb2fccd74eaf35d56d954df18b57805a9a4  Portal.Terminal_aarch64.app.zip
+```
+
+</details>
+
+## What is in v0.4.0
+
+v0.4.0 replaces the Electron app (v0.3.9) with a Tauri 2 shell, a Rust core, and a React UI.
+
+- **A real terminal.** Rust PTY sessions (`portable-pty`) with bash, zsh, and fish integration. Output streams with backpressure, and shells are cleaned up when you close a window or send a signal.
+- **Tabs and split panes.** `Ctrl+Shift+D` splits the tab and the new pane opens in the working directory and shell of the pane you were in. Drag the divider between 20% and 80%, double-click it to reset to 50/50, or resize it with the arrow keys.
+- **Search.** `Ctrl+F` finds text in the scrollback. `Aa` (`Alt+C`) matches case and `.*` (`Alt+R`) switches to regex. An invalid regex says so instead of failing silently.
+- **Command blocks.** With shell integration (OSC 133), each command becomes a block with its exit status and duration, plus Copy and Rerun. Bash is verified. Zsh and fish scripts ship but are untested.
+- **Session restore.** Tabs, working directories, shells, and the active tab come back after a restart. The live directory is saved when you close the window, on `SIGTERM`, and on `SIGHUP`. Running processes are not restored.
+- **Clipboard.** `Ctrl+Shift+C`, `Ctrl+Shift+V`, and right-click copy and paste go through the Tauri clipboard plugin. `Ctrl+C` copies when text is selected and sends SIGINT when nothing is.
+- **Themes.** Black (default), White, Warp Dark, Dracula, Nord, Solarized Dark, and One Dark. Muted text meets WCAG AA (4.5:1) on every theme.
+- **Liquid Glass UI.** See [below](#liquid-glass).
+- **Small packages.** The `.deb` is 2.76 MiB.
+
+Under the hood, `portal-core` also contains a command safety filter (blocks `reboot` and `shutdown`, `curl | sh`, `git reset --hard`, `git push --force`, and similar, including wrapped forms like `echo reboot | sh`) with 80 golden test vectors. Nothing in the app calls it yet. It exists for the agent in a later milestone.
+
+## Screenshots
+
+These are captures of the v0.4.0 `.deb` running on Linux. They were taken under software rendering, so the glass surfaces use the plain-tint fallback. Captures on a GPU are still to do.
+
+**Two panes, regex search for `Cargo|README|src`**
+
+![Portal Terminal with two split panes and the regex search bar open, highlighting matches for Cargo, README, and src](assets/screenshot-split-search.png)
+
+**Command blocks with exit status, duration, Copy, and Rerun**
+
+![Portal Terminal with the command blocks panel open above the terminal](assets/screenshot-command-blocks.png)
+
+**Themes**
+
+![Six themes side by side: Black, Nord, Dracula, One Dark, Warp Dark, and Solarized Dark](assets/screenshot-themes.png)
+
+The app opens in Split view, with a chat panel above the terminal. That panel is a UI preview in v0.4.0 (see below). Click **Terminal** in the view switcher at the top right for the full-window terminal shown above.
+
+## Performance
+
+PortalShell is the default UI. Numbers are against v0.3.9 (Electron), taken in the same session.
+
+| | v0.3.9 | v0.4.0 | Change |
+|---|---|---|---|
+| Memory, 1 terminal | 301 MB | **229 MB** | −24% |
+| Memory, 4 terminals | 324 MB | **251 MB** | −23% |
+| Window appears | 0.32–0.36 s | **~0.13 s** | |
+| `.deb` size | 72 MiB | **2.76 MiB** | |
+
+*Measured on Linux with software rendering (no GPU). Median of 5 runs. Memory is PSS, the shared-memory-aware figure. Run under Xvfb with xdotool. macOS and GPU numbers are not recorded yet. Typing latency and output throughput are not published for this release.* Scripts and raw results are in [`bench/`](bench/README.md).
+
+## Keyboard shortcuts
+
+On macOS, the Command key works like Ctrl.
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+Shift+T` | New tab |
+| `Ctrl+Shift+D` | Split or unsplit the pane (the new pane inherits the working directory) |
+| `Ctrl+Shift+W` | Close the focused pane, or the tab if it is not split (terminal must have focus) |
+| `Ctrl+F` | Search the scrollback |
+| `Alt+C` / `Alt+R` | In search: match case / regex |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / paste |
+| `Ctrl+C` | Copy when text is selected, otherwise interrupt |
+| Right-click | Copy the selection, or paste when nothing is selected |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
+| `Ctrl+Shift+R` | Reload the UI |
+| `` Ctrl+` `` | Switch between Chat and Split view |
+
+## Liquid Glass
+
+The interface uses a glass look drawn in WebGL2 (a signed-distance-field shader with refraction). It is cheap by default.
+
+- **No CSS blur anywhere.** No `backdrop-filter`, no `filter: blur`. The build fails if it finds one.
+- **Auto, On, or Off.** The default, Auto, falls back to a plain tint when the GPU is slow, WebGL2 is missing, or reduced motion is set. Choose On or Off in Settings.
+- **Squircle corners.** Panels, buttons, fields, and menus use continuous (G2) corners instead of circular arcs. Clicks outside the curve do not land on the element.
+- **Black background, orange for accents only.** Text on orange uses near-black (`#0A0A0A`, 7:1 or better).
+- **Visible focus.** Every text field, including all of Settings, shows a 2px accent ring that follows the shape.
+
+## What is not in v0.4.0
+
+v0.4.0 is the terminal. These parts are not working yet:
+
+| Area | State in v0.4.0 | Planned |
+|---|---|---|
+| Chat with a local Ollama model | Panel and settings are in the UI. Sending a message returns an error, because the backend is not written. | dev4 |
+| Agent that runs commands and edits files, with approval cards | Not started. | dev4 |
+| Model manager, fallback chain, remote Ollama host, slash commands, saved chats | Settings fields exist, but there is no backend. | dev4 |
+| Command safety filter in the agent path | The filter and its tests exist. Nothing calls it yet. | dev4 |
+| File tree and git status chip | UI only, no backend. | dev3 |
+| Nano autocomplete | A setting exists. The feature is not in the changelog. | dev2 follow-up |
+| Flatpak, `install.sh`, single-instance lock | Not done. | Later |
+
+There are no dates for these. Per-feature status is in [PARITY.md](PARITY.md).
+
+Known rough edges: the White theme has low-contrast pills under software rendering, and the Settings dropdowns render with a light background.
+
+## Build from source
+
+Requires Rust 1.85 or newer and Node 20 or newer.
+
+**Linux (Debian or Ubuntu)**
+
 ```bash
 sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
   libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev
-```
-```bash
 npm install && npm --prefix ui install
-npm run dev                      # tauri dev: Vite on :5173 + the app with hot reload
+npm run dev                                   # Tauri dev build with hot reload
 npm run build:ui && cargo build --release -p portal-terminal --features custom-protocol
 ./target/release/portal-terminal
-npx tauri build --bundles deb,rpm,appimage   # packages in target/release/bundle/
+npx tauri build --bundles deb,rpm,appimage    # packages land in target/release/bundle/
 ```
 
-### macOS
-Install Xcode Command Line Tools (`xcode-select --install`). Rust >= 1.85, Node >= 20. The webview is
-WKWebView (no WebKitGTK packages). Same `npm run dev` / `npm run build:ui` flow as Linux.
-Bundle targets in `tauri.conf.json` now include `dmg` and `app` alongside `deb`, `rpm`, and `appimage`. On a Mac, `npm run build:ui && npx tauri build --bundles dmg,app` writes packages to `target/release/bundle/`.
-Prebuilt installers are produced by the GitHub Actions release workflow (`.github/workflows/release.yml`): it runs on `v*` tag pushes, or manually with a release tag (e.g. `v0.4.0`), and attaches the macOS `.dmg` + zipped `.app` (Apple Silicon, `macos-latest`) and Linux `.deb`, `.rpm`, `.AppImage` (`ubuntu-22.04`, x86_64) to that GitHub release. The package version is `0.4.0` (bumped from `0.4.0-dev1`), so the `v0.4.0` release installers are named with `0.4.0`, e.g. `Portal.Terminal_0.4.0_aarch64.dmg` and `Portal.Terminal_0.4.0_amd64.deb`. The macOS builds are not signed or notarized with an Apple Developer ID yet, so on first launch use right-click → **Open** (or allow it under System Settings → Privacy & Security).
-The default shell is zsh via `$SHELL`; bash/zsh/fish integration scripts are already bundled.
+**macOS**
 
-Rust >= 1.85, Node >= 20 (both platforms).
-Browser-only UI preview with a mock PTY: `npm --prefix ui run dev`, open http://localhost:5173.
+```bash
+xcode-select --install
+npm install && npm --prefix ui install
+npm run build:ui && npx tauri build --bundles dmg,app
+```
 
-Tests: `cargo test --workspace` (real PTYs, golden vectors), `npm --prefix ui run build` (no-blur check + typecheck + bundle).
-Perf: `bench/run-baseline.sh` (see [bench/README.md](bench/README.md)) — Linux/Xvfb/xdotool, software rendering, median of 5: PortalShell 229 MB vs v0.3.9 301 MB at 1 terminal (−24%), 251 vs 324 MB at 4 terminals (−23%), `.deb` 2.9 vs 72 MiB, window appears ~0.13 vs 0.32–0.36 s.
+**Tests**
 
-Data. `PORTAL_DATA_DIR` overrides the settings/session/chats folder. That folder is created
-only when those files are written (`settings_set`, `session_set`; chats persist in dev4).
-View, zoom and sidebar keys live in WebKit localStorage, which is a different path.
+```bash
+cargo test --workspace         # real PTYs and golden safety vectors
+npm --prefix ui test           # Vitest
+npm --prefix ui run build      # typecheck, bundle, and the no-blur check
+```
 
-- Linux settings/session/chats: `~/.config/Portal Terminal/` (same as v0.3.9, so a
-  `settings.json` from 0.3.9 is still read).
-- Linux WebKit data (verified 2026-12-05): `~/.local/share/org.portalterminal.PortalTerminal/`
-  (`localstorage/tauri_localhost_0.localstorage`, plus WebKit cache).
-- macOS settings/session/chats: `~/Library/Application Support/Portal Terminal/`
-  (`dirs::config_dir()`, not verified on a Mac in this tree).
-- macOS WebKit data (unverified): expected at `~/Library/WebKit/org.portalterminal.PortalTerminal/`,
-  with the usual Application Support / Caches dirs for the bundle id `org.portalterminal.PortalTerminal`.
+To work on the UI alone, run `npm --prefix ui run dev` and open http://localhost:5173. It uses a mock PTY and mock chat data, so it is a preview and not the real app.
 
-## Shortcuts (dev2)
-Ctrl+Shift+T (⌘⇧T on macOS) new tab · Ctrl+Shift+D split/unsplit pane (inherits cwd; drag divider 20–80%, double-click/Enter/Space resets 50/50, arrows resize) · Ctrl+F find in terminal (`Alt+C` match case, `Alt+R` regex) · Ctrl+Shift+W close focused pane or tab (needs terminal focus) ·
-Ctrl+` toggles Chat ↔ Split (from Terminal view it jumps to Chat, same as v0.3.9) ·
-Ctrl+Shift+C / Ctrl+Shift+V copy/paste · Ctrl+C copies when text is selected (and does
-not send SIGINT) · right-click copy/paste · Ctrl+= / Ctrl+- / Ctrl+0 zoom ·
-Ctrl+Shift+R reload UI. The UI treats the Command key like Ctrl.
+## Where your data lives
 
-Default UI is Brad's PortalShell (Split view: chat above a terminal). Append `?ui=dev1`
-to the page URL for Greg's App, which is what the benches use.
+- Linux: `~/.config/Portal Terminal/` (settings and `session.json`). This is the same folder as v0.3.9, so an existing `settings.json` is still read.
+- macOS: `~/Library/Application Support/Portal Terminal/` (not verified on a Mac).
+- Set `PORTAL_DATA_DIR` to use a different folder.
 
-**Liquid Glass (portal-glass 0.1.5 sync).** `ui/src/glass/` is a verbatim copy of
-[portal-glass](../portal-glass) `e991481`; edit it there and re-sync, not here. All glass is WebGL2 (an SDF with
-refraction), with a plain-tint fallback on slow or missing GL and for reduced motion. There is no CSS blur.
-- **Shape:** G2 squircle corners everywhere. Native CSS `corner-shape` where supported, otherwise an SVG path, and
-  pills are stadiums. Each squircle is also clipped, so clicks outside the curve don't hit it.
-- **Look:** solid black background, no glint or specular highlights, orange `#FF7A1A` for accents only. Text on
-  orange uses `--on-accent` (`#0A0A0A`, 7:1+).
-- **Focus & contrast:** muted text (`--pt-fg3`) meets WCAG AA (≥ 4.5:1) on every theme, and all text/select/textarea fields (including Settings) show a 2px accent ring that follows the shape (`ui/src/components/FocusRing.tsx`, or
-  `focusRing` on `GlassPanel`).
-- **Test hooks:** `?glass=on|off|auto|fallback` and `?forceSvg` (SVG squircle path even where `corner-shape`
-  works).
+## Platforms
 
-## Roadmap
-| Milestone | Scope |
-|---|---|
-| dev1 / dev1.2 | Tauri/React scaffold, Rust PTY, tabs, shell integration, streaming + backpressure, zoom, settings backend, PortalShell + glass 0.1.5 (G2 squircles, solid black, focus rings, --on-accent 7:1+, single-source tint coverage), safety filter, clipboard plugin, Vitest, perf baseline |
-| **dev2** (this, in progress) | Terminal features: split panes (cwd inheritance, focused close), search, blocks rail, clipboard plugin across PortalShell, tab/session restore (`session_get`/`session_set`/`term_cwd`), nano autocomplete, settings UI, typing-latency probe |
-| dev3 | Project tools: git chip/diff/PR helpers (git2), file tree (notify), folder pickers |
-| dev4 | AI: Ollama chat streaming, agent tools + approvals + safety filter, model manager, fallback chain, slash commands, chats |
-| v0.4.0 | Liquid Glass + animations, packaging (deb/rpm/AppImage/Flatpak on Linux, dmg/app on macOS), install.sh, single instance |
+Linux x86_64 is the tested platform. macOS on Apple Silicon is built and attached to each release but has not been tested on hardware. Windows is out of scope.
 
-## Team
-Greg: Rust backend, architecture, porting. Brad: React UI, animations, Liquid Glass. Timmy: parity, perf, visual QA.
+## Contributing
+
+Bug reports are the most useful thing right now, especially from macOS and from machines with a GPU. [Open an issue](https://github.com/ChickentheDev/Portal-Terminal/issues) with your OS, the package you used, and what happened. For code changes, run the tests above first, and open an issue before starting anything large.
+
+## License
+
+MIT, as declared in `Cargo.toml`.
