@@ -1,0 +1,3 @@
+# Box toolchain is rustc 1.85; prefer dependency versions whose MSRV fits.
+[resolver]
+incompatible-rust-versions = "fallback"

@@ -1,0 +1,21 @@
+[package]
+name = "portal-core"
+description = "Portal Terminal backend core: PTY sessions, OSC 133, shell integration, settings. No GUI deps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+portable-pty = "0.8"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+tempfile = "3"
+dirs = "5"
+libc = "0.2"
+fancy-regex = "0.14"
+
+[dev-dependencies]

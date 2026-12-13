@@ -1,0 +1,364 @@
+{
+ "adapter": "electron",
+ "tag": "v039-310448e-session",
+ "when": "2026-12-05 06:49:38 EST",
+ "uptime": "3.44 5.12 4.77 1/1077 356389",
+ "nproc": 8,
+ "runs": [
+  {
+   "t_window_s": 0.401,
+   "t_ui_ready_s": 0.731,
+   "idle_mem": {
+    "rss_mb": 603.8,
+    "pss_mb": 274.7,
+    "procs": 6,
+    "by_name": {
+     "electron": 6
+    }
+   },
+   "t_first_prompt_s": 4.896,
+   "t_tab_prompt_s": 0.126,
+   "t_ready_plus_tab_prompt_s": 0.857,
+   "mem_1_tab": {
+    "rss_mb": 630.0,
+    "pss_mb": 289.8,
+    "procs": 8,
+    "by_name": {
+     "electron": 6,
+     "python3": 1,
+     "bash": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 684.8,
+    "pss_mb": 312.7,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "prompts_seen": 4,
+   "thr_yes_200k_shell_s": 0.029,
+   "thr_seq_2m_shell_s": 1.173,
+   "mem_after_flood": {
+    "rss_mb": 740.1,
+    "pss_mb": 364.4,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "post_flood_prompt_s": 0.015,
+   "cdp_note": "run latency_cdp.js separately for renderer-side numbers",
+   "run": 0
+  },
+  {
+   "t_window_s": 0.34,
+   "t_ui_ready_s": 0.639,
+   "idle_mem": {
+    "rss_mb": 603.7,
+    "pss_mb": 281.1,
+    "procs": 6,
+    "by_name": {
+     "electron": 6
+    }
+   },
+   "t_first_prompt_s": 4.756,
+   "t_tab_prompt_s": 0.098,
+   "t_ready_plus_tab_prompt_s": 0.737,
+   "mem_1_tab": {
+    "rss_mb": 631.3,
+    "pss_mb": 297.2,
+    "procs": 8,
+    "by_name": {
+     "electron": 6,
+     "python3": 1,
+     "bash": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 686.4,
+    "pss_mb": 320.0,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "prompts_seen": 4,
+   "thr_yes_200k_shell_s": 0.113,
+   "thr_seq_2m_shell_s": 1.162,
+   "mem_after_flood": {
+    "rss_mb": 768.7,
+    "pss_mb": 399.5,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "post_flood_prompt_s": 0.014,
+   "cdp_note": "run latency_cdp.js separately for renderer-side numbers",
+   "run": 1
+  },
+  {
+   "t_window_s": 0.32,
+   "t_ui_ready_s": 0.516,
+   "idle_mem": {
+    "rss_mb": 606.0,
+    "pss_mb": 280.4,
+    "procs": 6,
+    "by_name": {
+     "electron": 6
+    }
+   },
+   "t_first_prompt_s": 4.638,
+   "t_tab_prompt_s": 0.102,
+   "t_ready_plus_tab_prompt_s": 0.618,
+   "mem_1_tab": {
+    "rss_mb": 632.3,
+    "pss_mb": 296.0,
+    "procs": 8,
+    "by_name": {
+     "electron": 6,
+     "python3": 1,
+     "bash": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 686.0,
+    "pss_mb": 318.8,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "prompts_seen": 4,
+   "thr_yes_200k_shell_s": 0.114,
+   "thr_seq_2m_shell_s": 1.225,
+   "mem_after_flood": {
+    "rss_mb": 753.5,
+    "pss_mb": 383.1,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "post_flood_prompt_s": 0.012,
+   "cdp_note": "run latency_cdp.js separately for renderer-side numbers",
+   "run": 2
+  },
+  {
+   "t_window_s": 0.322,
+   "t_ui_ready_s": 0.547,
+   "idle_mem": {
+    "rss_mb": 600.8,
+    "pss_mb": 279.2,
+    "procs": 6,
+    "by_name": {
+     "electron": 6
+    }
+   },
+   "t_first_prompt_s": 4.675,
+   "t_tab_prompt_s": 0.105,
+   "t_ready_plus_tab_prompt_s": 0.652,
+   "mem_1_tab": {
+    "rss_mb": 630.8,
+    "pss_mb": 293.3,
+    "procs": 8,
+    "by_name": {
+     "electron": 6,
+     "python3": 1,
+     "bash": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 684.3,
+    "pss_mb": 319.6,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "prompts_seen": 4,
+   "thr_yes_200k_shell_s": 0.105,
+   "thr_seq_2m_shell_s": 1.257,
+   "mem_after_flood": {
+    "rss_mb": 756.2,
+    "pss_mb": 388.4,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "post_flood_prompt_s": 0.012,
+   "cdp_note": "run latency_cdp.js separately for renderer-side numbers",
+   "run": 3
+  },
+  {
+   "t_window_s": 0.306,
+   "t_ui_ready_s": 0.524,
+   "idle_mem": {
+    "rss_mb": 601.0,
+    "pss_mb": 278.6,
+    "procs": 6,
+    "by_name": {
+     "electron": 6
+    }
+   },
+   "t_first_prompt_s": 4.651,
+   "t_tab_prompt_s": 0.106,
+   "t_ready_plus_tab_prompt_s": 0.63,
+   "mem_1_tab": {
+    "rss_mb": 630.5,
+    "pss_mb": 296.0,
+    "procs": 8,
+    "by_name": {
+     "electron": 6,
+     "python3": 1,
+     "bash": 1
+    }
+   },
+   "mem_4_tabs": {
+    "rss_mb": 683.4,
+    "pss_mb": 317.7,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "prompts_seen": 4,
+   "thr_yes_200k_shell_s": 0.103,
+   "thr_seq_2m_shell_s": 1.396,
+   "mem_after_flood": {
+    "rss_mb": 758.6,
+    "pss_mb": 390.0,
+    "procs": 14,
+    "by_name": {
+     "electron": 6,
+     "python3": 4,
+     "bash": 4
+    }
+   },
+   "post_flood_prompt_s": 0.012,
+   "cdp_note": "run latency_cdp.js separately for renderer-side numbers",
+   "run": 4
+  }
+ ],
+ "summary": {
+  "post_flood_prompt_s": {
+   "median": 0.012,
+   "min": 0.012,
+   "max": 0.015,
+   "n": 5
+  },
+  "prompts_seen": {
+   "median": 4,
+   "min": 4,
+   "max": 4,
+   "n": 5
+  },
+  "run": {
+   "median": 2,
+   "min": 0,
+   "max": 4,
+   "n": 5
+  },
+  "t_first_prompt_s": {
+   "median": 4.675,
+   "min": 4.638,
+   "max": 4.896,
+   "n": 5
+  },
+  "t_ready_plus_tab_prompt_s": {
+   "median": 0.652,
+   "min": 0.618,
+   "max": 0.857,
+   "n": 5
+  },
+  "t_tab_prompt_s": {
+   "median": 0.105,
+   "min": 0.098,
+   "max": 0.126,
+   "n": 5
+  },
+  "t_ui_ready_s": {
+   "median": 0.547,
+   "min": 0.516,
+   "max": 0.731,
+   "n": 5
+  },
+  "t_window_s": {
+   "median": 0.322,
+   "min": 0.306,
+   "max": 0.401,
+   "n": 5
+  },
+  "thr_seq_2m_shell_s": {
+   "median": 1.225,
+   "min": 1.162,
+   "max": 1.396,
+   "n": 5
+  },
+  "thr_yes_200k_shell_s": {
+   "median": 0.105,
+   "min": 0.029,
+   "max": 0.114,
+   "n": 5
+  },
+  "idle_mem": {
+   "rss_mb_median": 603.7,
+   "pss_mb_median": 279.2,
+   "procs_median": 6,
+   "by_name_last": {
+    "electron": 6
+   }
+  },
+  "mem_1_tab": {
+   "rss_mb_median": 630.8,
+   "pss_mb_median": 296.0,
+   "procs_median": 8,
+   "by_name_last": {
+    "electron": 6,
+    "python3": 1,
+    "bash": 1
+   }
+  },
+  "mem_4_tabs": {
+   "rss_mb_median": 684.8,
+   "pss_mb_median": 318.8,
+   "procs_median": 14,
+   "by_name_last": {
+    "electron": 6,
+    "python3": 4,
+    "bash": 4
+   }
+  },
+  "mem_after_flood": {
+   "rss_mb_median": 756.2,
+   "pss_mb_median": 388.4,
+   "procs_median": 14,
+   "by_name_last": {
+    "electron": 6,
+    "python3": 4,
+    "bash": 4
+   }
+  }
+ }
+}

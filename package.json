@@ -1,93 +1,17 @@
 {
   "name": "portal-terminal",
-  "productName": "Portal Terminal",
-  "version": "0.3.9",
-  "description": "Portal Terminal — a minimal black and white chat app where a local Ollama model can use your terminal.",
-  "main": "main.js",
-  "author": "Portal Terminal",
-  "license": "MIT",
-  "homepage": "https://github.com/yourusername/portal-terminal",
   "private": true,
+  "version": "0.4.0-dev1",
+  "description": "Portal Terminal — Tauri 2 + Rust + React rewrite",
   "scripts": {
-    "start": "electron . --no-sandbox",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder",
-    "dist:appimage": "electron-builder --linux AppImage",
-    "dist:deb": "electron-builder --linux deb",
-    "dist:rpm": "electron-builder --linux rpm",
-    "dist:linux": "electron-builder --linux AppImage deb rpm"
+    "dev:ui": "npm --prefix ui run dev",
+    "build:ui": "npm --prefix ui run build",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "cargo test --workspace && npm --prefix ui run typecheck"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
-  },
-  "dependencies": {
-    "@xterm/addon-fit": "^0.10.0",
-    "@xterm/addon-search": "0.16.0",
-    "@xterm/xterm": "^5.5.0"
-  },
-  "build": {
-    "appId": "com.portalterminal.app",
-    "productName": "Portal Terminal",
-    "copyright": "Copyright © 2026 Portal Terminal",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "**/*",
-      "!dist/**",
-      "!previews-ui/**",
-      "!tests/**",
-      "!**/*.md",
-      "!.git/**",
-      "!icon-*.png"
-    ],
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb",
-        "rpm"
-      ],
-      "category": "Utility;System;TerminalEmulator;",
-      "icon": "icon.png",
-      "desktop": {
-        "Name": "Portal Terminal",
-        "Comment": "Chat with a local AI that can use your terminal",
-        "StartupWMClass": "portal-terminal",
-        "Terminal": "false"
-      },
-      "synopsis": "Chat with a local AI that can use your terminal",
-      "description": "Portal Terminal is a minimal black-and-white desktop app that lets you chat with a local Ollama model which can run commands in a real terminal, or use the built-in terminal yourself.",
-      "maintainer": "Portal Terminal <portal@local>",
-      "vendor": "Portal Terminal"
-    },
-    "appImage": {
-      "artifactName": "Portal-Terminal-${version}-${arch}.AppImage"
-    },
-    "deb": {
-      "artifactName": "portal-terminal_${version}_${arch}.deb",
-      "depends": [
-        "python3"
-      ]
-    },
-    "rpm": {
-      "artifactName": "portal-terminal-${version}.${arch}.rpm",
-      "depends": [
-        "python3"
-      ]
-    },
-    "asarUnpack": [
-      "pty_bridge.py"
-    ],
-    "extraResources": [
-      {
-        "from": "pty_bridge.py",
-        "to": "pty_bridge.py"
-      },
-      {
-        "from": "shell-integration/",
-        "to": "shell-integration"
-      }
-    ]
+    "@tauri-apps/cli": "^2"
   }
 }

@@ -1,0 +1,6 @@
+{"impl":"rust-portable-pty","workload":"yes | head -n 2000000","runs":5,"median_s":1.218,"min_s":0.568,"bytes":6000090,"mb_per_s":4.9}
+{"impl": "python-pty_bridge(v0.3.9)", "workload": "yes | head -n 2000000", "runs": 5, "median_s": 1.238, "min_s": 0.976, "bytes": 6000125, "mb_per_s": 4.8}
+{"impl":"rust-portable-pty","workload":"seq 1 2000000","runs":5,"median_s":1.277,"min_s":0.580,"bytes":16888978,"mb_per_s":13.2}
+{"impl": "python-pty_bridge(v0.3.9)", "workload": "seq 1 2000000", "runs": 5, "median_s": 1.395, "min_s": 0.994, "bytes": 16888978, "mb_per_s": 12.1}
+{"impl":"rust-portable-pty","workload":"cat /tmp/greg-bench/big50.txt","runs":5,"median_s":0.629,"min_s":0.576,"bytes":50495147,"mb_per_s":80.3}
+{"impl": "python-pty_bridge(v0.3.9)", "workload": "cat /tmp/greg-bench/big50.txt", "runs": 5, "median_s": 0.656, "min_s": 0.609, "bytes": 50495147, "mb_per_s": 77.0}

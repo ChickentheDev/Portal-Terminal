@@ -1,0 +1,55 @@
+/* Portal Terminal v0.4 base styles (dev1).
+ * RULE: no CSS blur of any kind (no backdrop blur, no blur() filter) — `npm run build`
+ * fails if one appears. Liquid Glass is a WebGL2 layer (src/glass/). */
+:root {
+  --bg: #000; --bg2: #0b0b0b; --fg: #f4f4f4; --fg2: #a8a8a8; --fg3: #6e6e6e;
+  --line: #1f1f1f; --accent: #48e0c2; --bad: #ff6b6b;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --term-h: 45%;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.boot { display: grid; place-items: center; height: 100%; color: var(--fg3); letter-spacing: .1em; }
+.app { display: grid; grid-template-rows: 40px 1fr 24px; height: 100%; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 600; letter-spacing: .02em; }
+.ver { color: var(--fg3); font-weight: 400; margin-left: 6px; font-size: 11px; }
+.seg { display: flex; gap: 2px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.seg button { padding: 3px 12px; border-radius: 6px; color: var(--fg2); transition: background .18s var(--ease), color .18s var(--ease); }
+.seg button.on { background: #1d1d1d; color: var(--fg); }
+.work { display: flex; flex-direction: column; min-height: 0; }
+.chatpane { flex: 1; min-height: 0; display: grid; place-items: center; }
+.placeholder { max-width: 420px; text-align: center; color: var(--fg2); }
+.placeholder h2 { color: var(--fg); font-weight: 500; font-size: 16px; }
+.termpanel { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); height: var(--term-h); transition: height .22s var(--ease); }
+.app[data-view="chat"] .termpanel { display: none; }
+.app[data-view="term"] .chatpane { display: none; }
+.app[data-view="term"] .termpanel { flex: 1; height: auto; border-top: 0; }
+/* settings.layout = 'side': chat left, terminal right (Sam to pick; 'stacked' is v0.3.9). */
+.app[data-layout="side"] .work { flex-direction: row; }
+.app[data-layout="side"] .termpanel { height: auto; width: var(--term-w, 50%); border-top: 0; border-left: 1px solid var(--line); transition: width .22s var(--ease); }
+.app[data-layout="side"][data-view="term"] .termpanel { width: auto; border-left: 0; }
+.term-head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+.term-tabs, .term-actions { display: flex; align-items: center; gap: 4px; overflow: hidden; }
+.ttab { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; color: var(--fg2); cursor: pointer; max-width: 200px; transition: background .15s var(--ease); }
+.ttab.active { background: #1a1a1a; color: var(--fg); }
+.ttab .ttl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttab .x { opacity: .5; padding: 0 2px; }
+.ttab .x:hover { opacity: 1; }
+.tbtn { padding: 3px 8px; border-radius: 6px; color: var(--fg2); }
+.tbtn:hover:not(:disabled) { background: #1a1a1a; color: var(--fg); }
+.tbtn:disabled { opacity: .35; cursor: default; }
+.term-body { position: relative; flex: 1; min-height: 0; padding: 4px 0 0 8px; }
+.term-pane { position: absolute; inset: 4px 0 0 8px; }
+.term-pane[hidden] { display: none; }
+.empty { display: grid; place-items: center; height: 100%; }
+.empty button { border: 1px solid var(--line); padding: 6px 14px; border-radius: 8px; }
+.status { display: flex; gap: 16px; align-items: center; padding: 0 12px; border-top: 1px solid var(--line); color: var(--fg3); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.status code { font-family: var(--mono); color: var(--fg2); }
+.status .bad { color: var(--bad); }
+.status .ok { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

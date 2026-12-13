@@ -1,0 +1,7 @@
+{"t_window_s": 0.151, "t_first_prompt_s": 0.838}
+{"t_window_s": 0.117, "t_first_prompt_s": 0.763}
+{"t_window_s": 0.116, "t_first_prompt_s": 0.824}
+{"t_window_s": 0.117, "t_first_prompt_s": 0.761}
+{"t_window_s": 0.115, "t_first_prompt_s": 0.757}
+t_window_s median 0.117 min 0.115 max 0.151 n 5
+t_first_prompt_s median 0.763 min 0.757 max 0.838 n 5
