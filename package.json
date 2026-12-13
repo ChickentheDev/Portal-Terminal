@@ -1,7 +1,7 @@
 {
   "name": "portal-terminal",
   "private": true,
-  "version": "0.4.0-dev1",
+  "version": "0.4.0",
   "description": "Portal Terminal — Tauri 2 + Rust + React rewrite",
   "scripts": {
     "dev:ui": "npm --prefix ui run dev",

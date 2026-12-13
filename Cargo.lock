@@ -2466,7 +2466,7 @@ dependencies = [
 
 [[package]]
 name = "portal-core"
-version = "0.4.0-dev1"
+version = "0.4.0"
 dependencies = [
  "dirs 5.0.1",
  "fancy-regex",
@@ -2481,7 +2481,7 @@ dependencies = [
 
 [[package]]
 name = "portal-terminal"
-version = "0.4.0-dev1"
+version = "0.4.0"
 dependencies = [
  "log",
  "portal-core",
