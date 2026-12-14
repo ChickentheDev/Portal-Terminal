@@ -102,6 +102,39 @@ jobs:
       - name: Build bundles
         run: npx tauri build --bundles ${{ matrix.bundles }}
 
+      - name: Verify macOS code signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -uo pipefail
+          shopt -s nullglob
+          apps=(target/release/bundle/macos/*.app)
+          if [ "${#apps[@]}" -eq 0 ]; then
+            echo "::error::No .app bundle found in target/release/bundle/macos"
+            exit 1
+          fi
+          status=0
+          for app in "${apps[@]}"; do
+            echo "== codesign -dv: $app"
+            codesign -dv --verbose=4 "$app" 2>&1 || true
+            echo "== codesign --verify --deep --strict: $app"
+            if codesign --verify --deep --strict --verbose=2 "$app"; then
+              echo "Signature verified: $app"
+            else
+              echo "::error::codesign --verify failed for $app"
+              status=1
+            fi
+            echo "== codesign --display --entitlements: $app"
+            codesign -d --entitlements - "$app" 2>&1 || true
+            echo "== spctl -a -vv (informational, may fail for ad-hoc signed apps): $app"
+            spctl -a -vv --type execute "$app" 2>&1 || echo "spctl did not accept $app (expected for ad-hoc signed, non-notarized builds)"
+          done
+          for dmg in target/release/bundle/dmg/*.dmg; do
+            echo "== codesign -dv: $dmg"
+            codesign -dv --verbose=2 "$dmg" 2>&1 || true
+          done
+          exit "$status"
+
       - name: Collect installers
         shell: bash
         run: |

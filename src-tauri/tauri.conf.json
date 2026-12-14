@@ -32,11 +32,15 @@
     "category": "Utility",
     "shortDescription": "Chat with a local AI that can use your terminal",
     "longDescription": "Portal Terminal is a minimal desktop app that lets you chat with a local Ollama model which can run commands in a real terminal, or use the built-in terminal yourself.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.icns"],
     "resources": { "../shell-integration/": "shell-integration/" },
     "linux": {
       "deb": { "depends": [] },
       "rpm": { "depends": [] }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
     }
   }
 }

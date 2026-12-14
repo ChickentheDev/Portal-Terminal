@@ -45,7 +45,18 @@ chmod +x Portal.Terminal_0.4.0_amd64.AppImage
 
 **macOS (Apple Silicon only)**
 
-The macOS builds are ad-hoc signed. They are not signed with an Apple Developer ID and not notarized. On first launch, right-click the app and choose **Open**, or allow it under System Settings → Privacy & Security. The macOS builds have not been run on Mac hardware yet, so expect rough edges and please [open an issue](https://github.com/ChickentheDev/Portal-Terminal/issues) if you find one.
+The macOS builds are **ad-hoc signed**: the whole app bundle is signed, but not with an Apple Developer ID, and it is not notarized. Because macOS does not know the developer, it blocks the first launch of a downloaded copy. To open it anyway, use one of these:
+
+1. In Finder, **right-click** (or Control-click) `Portal Terminal.app` and choose **Open**, then click **Open** again in the dialog.
+2. Or try to open the app once, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Portal Terminal message.
+3. Or remove the download quarantine flag in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"
+   ```
+
+You only need to do this once. If macOS says **"Portal Terminal is damaged and can't be opened"**, you have an older download from before the signing fix; download the current `.dmg` again, and if it still happens, run the `xattr` command above.
+
+The macOS builds are still new on Mac hardware, so expect rough edges and please [open an issue](https://github.com/ChickentheDev/Portal-Terminal/issues) if you find one.
 
 <details>
 <summary>SHA-256 checksums</summary>
