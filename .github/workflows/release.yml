@@ -99,6 +99,12 @@ jobs:
       - name: Build UI
         run: npm run build:ui
 
+      # The cargo cache restores target/, which can contain bundles from older
+      # versions (e.g. 0.4.0-dev1). Remove them so only this build's output is collected.
+      - name: Clear stale bundles
+        shell: bash
+        run: rm -rf target/release/bundle
+
       - name: Build bundles
         run: npx tauri build --bundles ${{ matrix.bundles }}
 
@@ -139,19 +145,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf release-assets
           mkdir -p release-assets
           B=target/release/bundle
+          # Version of the built app, used to name and select only current-version packages.
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          echo "App version: $VERSION"
           ls -laR "$B" || true
+          shopt -s nullglob
           if [ "${{ runner.os }}" = "macOS" ]; then
-            cp "$B"/dmg/*.dmg release-assets/
-            for app in "$B"/macos/*.app; do
+            dmgs=("$B"/dmg/*"_${VERSION}_"*.dmg)
+            [ "${#dmgs[@]}" -gt 0 ] || { echo "::error::No .dmg for version $VERSION"; exit 1; }
+            cp "${dmgs[@]}" release-assets/
+            apps=("$B"/macos/*.app)
+            [ "${#apps[@]}" -gt 0 ] || { echo "::error::No .app for version $VERSION"; exit 1; }
+            for app in "${apps[@]}"; do
+              # GitHub turns spaces in asset names into dots, so name it explicitly.
               name="$(basename "$app" .app)"
-              ditto -c -k --sequesterRsrc --keepParent "$app" "release-assets/${name}_aarch64.app.zip"
+              name="${name// /.}"
+              ditto -c -k --sequesterRsrc --keepParent "$app" "release-assets/${name}_${VERSION}_aarch64.app.zip"
             done
           else
-            cp "$B"/deb/*.deb release-assets/
-            cp "$B"/rpm/*.rpm release-assets/
-            cp "$B"/appimage/*.AppImage release-assets/
+            # Match the exact version delimited by _ or - so 0.4.0 never picks up 0.4.0-dev1.
+            debs=("$B"/deb/*"_${VERSION}_"*.deb)
+            rpms=("$B"/rpm/*"-${VERSION}-"[0-9]*.rpm)
+            imgs=("$B"/appimage/*"_${VERSION}_"*.AppImage)
+            [ "${#debs[@]}" -gt 0 ] || { echo "::error::No .deb for version $VERSION"; exit 1; }
+            [ "${#rpms[@]}" -gt 0 ] || { echo "::error::No .rpm for version $VERSION"; exit 1; }
+            [ "${#imgs[@]}" -gt 0 ] || { echo "::error::No .AppImage for version $VERSION"; exit 1; }
+            cp "${debs[@]}" "${rpms[@]}" "${imgs[@]}" release-assets/
           fi
           ls -la release-assets
           test -n "$(ls -A release-assets)"

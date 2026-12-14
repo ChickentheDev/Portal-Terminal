@@ -19,8 +19,8 @@ Pick the package for your system from the [v0.4.0 release page](https://github.c
 | Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.0_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.deb) | Tested on Linux |
 | Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.0-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal-0.4.0-1.x86_64.rpm) | Built by CI, install not yet tested |
 | Any Linux (x86_64) | [`Portal.Terminal_0.4.0_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.AppImage) | Built by CI, not yet tested |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.dmg) | Built by CI, **not yet tested on a Mac** |
-| macOS (Apple Silicon) | [`Portal.Terminal_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_aarch64.app.zip) | Built by CI, **not yet tested on a Mac** |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.dmg) | Tested on Mac |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.app.zip) | Tested on Mac |
 
 **Debian or Ubuntu**
 
@@ -45,28 +45,19 @@ chmod +x Portal.Terminal_0.4.0_amd64.AppImage
 
 **macOS (Apple Silicon only)**
 
-The macOS builds are **ad-hoc signed**: the whole app bundle is signed, but not with an Apple Developer ID, and it is not notarized. Because macOS does not know the developer, it blocks the first launch of a downloaded copy. To open it anyway, use one of these:
+The macOS builds are **ad-hoc signed**, not signed with an Apple Developer ID and not notarized, so macOS blocks the first launch of a downloaded copy. Open the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. You only need to do this once.
 
-1. In Finder, **right-click** (or Control-click) `Portal Terminal.app` and choose **Open**, then click **Open** again in the dialog.
-2. Or try to open the app once, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Portal Terminal message.
-3. Or remove the download quarantine flag in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"
-   ```
-
-You only need to do this once. If macOS says **"Portal Terminal is damaged and can't be opened"**, you have an older download from before the signing fix; download the current `.dmg` again, and if it still happens, run the `xattr` command above.
-
-The macOS builds are still new on Mac hardware, so expect rough edges and please [open an issue](https://github.com/ChickentheDev/Portal-Terminal/issues) if you find one.
+If that does not work, run `xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"` in Terminal.
 
 <details>
 <summary>SHA-256 checksums</summary>
 
 ```
-a1211c9a5775b27699ae94aada8fda19d622655f57d068672e4dfa139d70d919  Portal.Terminal_0.4.0_amd64.deb
-7111c3252f731b1c7d0db07ff338a6cd4554fce0a5f64ef38fea7c62c597b714  Portal.Terminal-0.4.0-1.x86_64.rpm
-737d6dd29f0f710289ee852ff5222d43ec7b6ec279120975821384a98ea899bd  Portal.Terminal_0.4.0_amd64.AppImage
-cd3d3ad3440222a7ab4b4ccdfdc189a5b4f34a9cef337afb8815569b7fbc3b73  Portal.Terminal_0.4.0_aarch64.dmg
-8e18ae4cce40b3710cc95278b5cfceb2fccd74eaf35d56d954df18b57805a9a4  Portal.Terminal_aarch64.app.zip
+fc88421d604a5a059c4745624e2032a5e4b420eb5d412ac0e02e508190827d6c  Portal.Terminal_0.4.0_amd64.deb
+c75af642e814c279879b3d14971c4008c4d9ef2778bcd4dcbfc2713d789e97e7  Portal.Terminal-0.4.0-1.x86_64.rpm
+869d62814c25c11e8cbc9a96f1c7a246bfce88778f64f0361dc4e861ab2744b3  Portal.Terminal_0.4.0_amd64.AppImage
+a0564cd2e60076f8787171c791b9789f843fbbf567aec256c54811ed815f75fc  Portal.Terminal_0.4.0_aarch64.dmg
+d0b07449f322210e30418e4332a2d5f1161720d198ac94e870e235ca874b0683  Portal.Terminal_0.4.0_aarch64.app.zip
 ```
 
 </details>
@@ -206,7 +197,7 @@ To work on the UI alone, run `npm --prefix ui run dev` and open http://localhost
 
 ## Platforms
 
-Linux x86_64 is the tested platform. macOS on Apple Silicon is built and attached to each release but has not been tested on hardware. Windows is out of scope.
+Linux x86_64 is the tested platform. macOS on Apple Silicon is also tested, on a Mac. Windows is out of scope.
 
 ## Contributing
 
