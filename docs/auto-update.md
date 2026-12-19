@@ -12,7 +12,10 @@ How it works:
 - Endpoint (`src-tauri/tauri.conf.json` → `plugins.updater.endpoints`):
   `https://github.com/ChickentheDev/Portal-Terminal/releases/latest/download/latest.json`
   — so updates only flow from the release GitHub marks **Latest** (not a pre-release).
-- `bundle.createUpdaterArtifacts: true` makes Tauri emit signed updater artifacts
+- `bundle.createUpdaterArtifacts` is currently **false** (v0.4.1): with it true and
+  no signing key in CI, `tauri build` fails the whole release. Flip it back to
+  true in the same change that adds the `TAURI_SIGNING_PRIVATE_KEY` secret and
+  the updated release workflow; then Tauri emits signed updater artifacts
   (macOS `.app.tar.gz`, Linux `.AppImage`, each with a `.sig`).
 - `.github/workflows/release.yml` uploads those artifacts plus a merged `latest.json`
   (platforms `darwin-aarch64`, `linux-x86_64`) to the release.
@@ -38,9 +41,7 @@ It lives at `~/workspace/portal-terminal-secrets/updater.key` in Muse's workspac
    signs the updater artifacts and publishes `latest.json`; installed apps on the
    previous signed release will offer the update.
 
-Until the secret exists, CI builds installers **without** updater artifacts (with a
-workflow warning) so releases keep working, and the in-app check finds no
-`latest.json` and stays quiet. Local `npm run build` on a dev machine also needs
-`TAURI_SIGNING_PRIVATE_KEY` set (path or contents) to produce updater artifacts;
-without it the bundle step errors — set it, or temporarily set
-`bundle.createUpdaterArtifacts` to `false` for a local-only build.
+Until the secret exists and `createUpdaterArtifacts` is flipped back on, CI builds
+installers **without** updater artifacts so releases keep working, and the in-app
+check finds no `latest.json` and stays quiet (friendly "no update feed" message).
+Local `npm run build` works without the key while artifacts are off.
