@@ -24,8 +24,8 @@ import { corner } from './corners';
 import { MONO_STACKS } from '../terminal/themes';
 import { UiCtx, type UiTokens } from './uiContext';
 import type { ChatMsg } from './preview';
+import { applyChatEvent } from './chatStream';
 
-type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 import './portal-ui.css';
 
 export interface PortalShellProps {
@@ -382,7 +382,14 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const activeHandle = activeTab ? handles.current.get(activeTab.focused) : undefined;
 
   // ---- chat: Greg's api wrappers (chats.ts / files.ts; the in-memory mock runs in the browser) ----
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [messages, setMessagesRaw] = useState<ChatMsg[]>([]);
+  const messagesRef = useRef<ChatMsg[]>([]);
+  // Ref mirror so chat events reduce outside the state updater (updaters must
+  // stay pure — StrictMode double-invokes them, which would re-append finals).
+  const setMessages = (next: ChatMsg[] | ((ms: ChatMsg[]) => ChatMsg[])) => {
+    messagesRef.current = typeof next === 'function' ? (next as (ms: ChatMsg[]) => ChatMsg[])(messagesRef.current) : next;
+    setMessagesRaw(messagesRef.current);
+  };
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
   const chatIdRef = useRef<string | null>(null);
@@ -421,31 +428,14 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const toggleAuto = () => { const next = auto ? 'ask' : 'auto'; autoSet({ mode: next }).then((a) => setAuto(a.mode === 'auto')).catch(() => flash('Auto-run needs the backend (dev4)')); };
   const setTitle = (t: string) => { setTitleRaw(t); if (chatIdRef.current) void chatsRename({ chatId: chatIdRef.current, title: t }).then(refreshChats).catch(() => {}); };
   const renameChat = (id: string, t: string) => { if (id === chatIdRef.current) setTitleRaw(t); void chatsRename({ chatId: id, title: t }).then(refreshChats).catch(() => {}); };
-  const addMsg = (m: DistributiveOmit<ChatMsg, 'id'>) => setMessages((ms) => [...ms, { ...m, id: msgSeq.current++ } as ChatMsg]);
   const onChatEvent = (e: ChatEvent) => {
-    if (e.type !== 'stream' && e.type !== 'context') streamId.current = null;
-    switch (e.type) {
-      case 'context': setMessages((ms) => { const i = ms.map((m) => m.role).lastIndexOf('user'); return i < 0 ? ms : ms.map((m, j) => (j === i && m.role === 'user' ? { ...m, context: e.text } : m)); }); break;
-      case 'stream':
-        if (streamId.current === null) { streamId.current = msgSeq.current++; const id = streamId.current; setMessages((ms) => [...ms, { id, role: 'ai', text: e.delta }]); }
-        else { const id = streamId.current; setMessages((ms) => ms.map((m) => (m.id === id && m.role === 'ai' ? { ...m, text: m.text + e.delta } : m))); }
-        break;
-      case 'message': {
-        // a streamed answer is followed by the same text as a final message: don't show it twice
-        const sid = streamId.current;
-        if (e.message.role === 'ai' && sid !== null) { setMessages((ms) => ms.map((m) => (m.id === sid && m.role === 'ai' ? { ...m, ...e.message, id: sid } : m))); streamId.current = null; }
-        else addMsg(e.message as DistributiveOmit<ChatMsg, 'id'>);
-        break;
-      }
-      // Cards always render when the backend sends them, in ask AND auto mode: the UI never approves for the user.
-      case 'approval':
-        if (e.kind === 'command') addMsg({ role: 'approval', command: e.command, state: 'pending', callId: e.id });
-        else addMsg({ role: 'diff', op: e.kind, path: e.path, lines: e.lines, state: 'pending', callId: e.id });
-        break;
-      case 'error': addMsg({ role: 'ai', text: `Error: ${e.message}` }); setWorking(false); break;
-      case 'done': setWorking(false); refreshChats(); refreshFiles(); break;
-      default: break; // running / fallback: the working indicator covers it for now
-    }
+    // Reducer owns streamId: the final `message` replaces the streamed
+    // placeholder (see chatStream.ts — do not null streamId before it runs).
+    const next = applyChatEvent({ messages: messagesRef.current, streamId: streamId.current }, e, () => msgSeq.current++);
+    streamId.current = next.streamId;
+    setMessages(next.messages);
+    if (e.type === 'error') setWorking(false);
+    if (e.type === 'done') { setWorking(false); refreshChats(); refreshFiles(); }
   };
   const send = async (text: string) => {
     setMessages((m) => [...m, { id: msgSeq.current++, role: 'user', text }]);
@@ -458,7 +448,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
       chatSend({ chatId: id, text }).onmessage = (e) => { if (chatIdRef.current === turnChat) onChatEvent(e); else if (e.type === 'done') refreshChats(); };
     } catch (err) { onChatEvent({ type: 'error', message: String(err) }); }
   };
-  const stop = () => { if (chatIdRef.current) void chatStop({ chatId: chatIdRef.current }).catch(() => {}); streamId.current = null; setWorking(false); };
+  const stop = () => { if (chatIdRef.current) void chatStop({ chatId: chatIdRef.current }).catch(() => {}); setWorking(false); }; // streamId stays: backend sends partial reply as final message, reducer replaces placeholder, done clears it
   const deleteChat = async (id: string) => {
     await chatsDelete({ chatId: id }).catch(() => false);
     if (id === chatIdRef.current) newChat(true);

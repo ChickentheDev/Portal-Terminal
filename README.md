@@ -1,31 +1,31 @@
 <p align="center">
-  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.0: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
+  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.1: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
 </p>
 
 # Portal Terminal
 
-Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. A local Ollama agent that asks before it runs commands is the next big milestone.
+Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. It has a local Ollama chat (Hermes 3) beside the terminal, with first-open setup that installs Ollama and pulls the model for you.
 
-**[Download v0.4.0](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.0)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
+**[Download v0.4.1](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.1)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
-> **Status:** v0.4.0 is the terminal release. The chat panel, file tree, and git chip are in the UI but have no backend yet, so they do not work. See [What is not in v0.4.0](#what-is-not-in-v040).
+> **Status:** v0.4.1 adds the working chat backend (local Ollama/Hermes), first-open Ollama setup, stronger visible glass, organized Settings, and auto-update wiring.
 
 ## Install
 
-Pick the package for your system from the [v0.4.0 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.0).
+Pick the package for your system from the [v0.4.1 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.1).
 
 | Platform | File | Status |
 |---|---|---|
-| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.0_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.deb) | Tested on Linux |
-| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.0-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal-0.4.0-1.x86_64.rpm) | Built by CI, install not yet tested |
-| Any Linux (x86_64) | [`Portal.Terminal_0.4.0_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_amd64.AppImage) | Built by CI, not yet tested |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.dmg) | Tested on Mac |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.0_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.0/Portal.Terminal_0.4.0_aarch64.app.zip) | Tested on Mac |
+| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.1_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.1/Portal.Terminal_0.4.1_amd64.deb) | Tested on Linux |
+| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.1-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.1/Portal.Terminal-0.4.1-1.x86_64.rpm) | Built by CI, install not yet tested |
+| Any Linux (x86_64) | [`Portal.Terminal_0.4.1_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.1/Portal.Terminal_0.4.1_amd64.AppImage) | Built by CI, not yet tested |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.1_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.1/Portal.Terminal_0.4.1_aarch64.dmg) | Tested on Mac |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.1_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.1/Portal.Terminal_0.4.1_aarch64.app.zip) | Tested on Mac |
 
 **Debian or Ubuntu**
 
 ```bash
-sudo apt install ./Portal.Terminal_0.4.0_amd64.deb
+sudo apt install ./Portal.Terminal_0.4.1_amd64.deb
 ```
 
 The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
@@ -33,14 +33,14 @@ The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
 **Fedora and other RPM distros**
 
 ```bash
-sudo dnf install ./Portal.Terminal-0.4.0-1.x86_64.rpm
+sudo dnf install ./Portal.Terminal-0.4.1-1.x86_64.rpm
 ```
 
 **AppImage**
 
 ```bash
-chmod +x Portal.Terminal_0.4.0_amd64.AppImage
-./Portal.Terminal_0.4.0_amd64.AppImage
+chmod +x Portal.Terminal_0.4.1_amd64.AppImage
+./Portal.Terminal_0.4.1_amd64.AppImage
 ```
 
 **macOS (Apple Silicon only)**
@@ -49,20 +49,17 @@ The macOS builds are **ad-hoc signed**, not signed with an Apple Developer ID an
 
 If that does not work, run `xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"` in Terminal.
 
-<details>
-<summary>SHA-256 checksums</summary>
+Checksums for each asset are listed on the [v0.4.1 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.1).
 
-```
-fc88421d604a5a059c4745624e2032a5e4b420eb5d412ac0e02e508190827d6c  Portal.Terminal_0.4.0_amd64.deb
-c75af642e814c279879b3d14971c4008c4d9ef2778bcd4dcbfc2713d789e97e7  Portal.Terminal-0.4.0-1.x86_64.rpm
-869d62814c25c11e8cbc9a96f1c7a246bfce88778f64f0361dc4e861ab2744b3  Portal.Terminal_0.4.0_amd64.AppImage
-a0564cd2e60076f8787171c791b9789f843fbbf567aec256c54811ed815f75fc  Portal.Terminal_0.4.0_aarch64.dmg
-d0b07449f322210e30418e4332a2d5f1161720d198ac94e870e235ca874b0683  Portal.Terminal_0.4.0_aarch64.app.zip
-```
+## What is new in v0.4.1
 
-</details>
+- **Chat works.** Local Ollama chat with streaming replies, persisted chats, stop, git status and file list wired to a real Rust backend.
+- **First-open setup.** If Ollama or the Hermes 3 8B model is missing, a setup overlay installs Ollama and pulls the model with a progress bar — no separate install step.
+- **Glass you can see.** Stronger refraction (19px rim bend) over an aurora backdrop, so panels actually bend light instead of reading flat black.
+- **Settings organized** into Agent & model / Terminal / Appearance / Slash commands / Updates & about, with a glass Settings button.
+- **Auto-update** wired to GitHub Releases (checks quietly after launch; install from Settings).
 
-## What is in v0.4.0
+## What was in v0.4.0
 
 v0.4.0 replaces the Electron app (v0.3.9) with a Tauri 2 shell, a Rust core, and a React UI.
 

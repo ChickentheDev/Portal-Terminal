@@ -1,8 +1,9 @@
 # Changelog
 
-## v0.4.0-dev2 (in progress) — 2026-12-12
+## v0.4.1 — 2026-12-19
 
 ### Fixed
+- **Chat replies rendered twice (Sam, 2026-12-19):** streamed reply plus final message both showed. Root cause: `onChatEvent` nulled `streamId` before the final-`message` dedupe read it, so the replace never fired; the stop button had the same bug for partial replies. Event handling extracted to a pure reducer (`ui/src/components/chatStream.ts`) with regression tests (stream+final, stop/partial, second turn, error, approval boundary).
 - **Chat backend wired (Sam, 2026-12-19):** `chats_create` (and every chat/git/files/auto invoke) failed with "Command not found" — the UI called dev3/dev4 commands that had no Rust side. Implemented `src-tauri/src/chat.rs` and registered all 12: chats CRUD persisted one JSON per chat under `<data_dir>/chats/` (v0.3.9 files read + normalized), `chat_send` streaming Ollama `/api/chat` with stop + persisted replies, `git_status`, `files_list`, `auto_get/set`, `tool_decide`. Audit: all 30 frontend invokes now match registered handlers. Tool-approval agent loop still pending (no approval events emitted yet). Update check now fails soft with a friendly "No update feed published yet" instead of the raw plugin error while `latest.json` is unpublished.
 
 ### Added
