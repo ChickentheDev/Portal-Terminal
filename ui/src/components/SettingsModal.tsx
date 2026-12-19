@@ -2,7 +2,7 @@
 // hands it to PortalShell, which applies it live (theme, fonts, glass options).
 // Persisting needs a settings_set command (not in dev1 yet; see proposals file).
 import { useEffect, useRef, useState } from 'react';
-import { checkForUpdate, openReleaseUrl, parseReleaseNotes, type AvailableUpdate, type OllamaStatus, type Settings, type Snippet } from '../api';
+import { checkForUpdate, openReleaseUrl, parseReleaseNotes, providerKeysStatus, providerKeyRemove, providerKeySet, providerKeyTest, PROVIDERS, type AvailableUpdate, type KeyStatus, type OllamaStatus, type ProviderId, type Settings, type Snippet } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { BRAND_ACCENT, THEMES } from './themes';
 import { LogoMark } from './Logo';
@@ -53,6 +53,30 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
     try { await upd.update.install((pct) => setUpd((u) => ({ ...u, msg: pct == null ? 'Downloading update…' : `Downloading update… ${pct}%` }))); }
     catch (e) { setUpd({ msg: `Update failed: ${e instanceof Error ? e.message : String(e)}` }); }
   };
+  const [keys, setKeys] = useState<KeyStatus[]>([]);
+  const [keyDraft, setKeyDraft] = useState<Partial<Record<ProviderId, string>>>({});
+  const [keyMsg, setKeyMsg] = useState<Partial<Record<ProviderId, string>>>({});
+  useEffect(() => { if (open) providerKeysStatus().then(setKeys).catch(() => setKeys([])); }, [open]);
+  const saveKey = async (id: ProviderId) => {
+    const key = (keyDraft[id] ?? '').trim();
+    if (!key) return;
+    try {
+      const st = await providerKeySet(id, key);
+      setKeys((ks) => ks.map((k) => (k.provider === id ? st : k)));
+      setKeyDraft((d) => ({ ...d, [id]: '' }));
+      setKeyMsg((m) => ({ ...m, [id]: 'Saved. Test it, then pick a model in the composer.' }));
+    } catch (e) { setKeyMsg((m) => ({ ...m, [id]: String(e) })); }
+  };
+  const testKey = async (id: ProviderId) => {
+    setKeyMsg((m) => ({ ...m, [id]: 'Testing…' }));
+    const r = await providerKeyTest(id).catch((e) => ({ ok: false, message: String(e) }));
+    setKeyMsg((m) => ({ ...m, [id]: r.message }));
+  };
+  const removeKey = async (id: ProviderId) => {
+    const st = await providerKeyRemove(id).catch(() => null);
+    if (st) setKeys((ks) => ks.map((k) => (k.provider === id ? st : k)));
+    setKeyMsg((m) => ({ ...m, [id]: 'Key removed.' }));
+  };
   const [t] = useSpring(open ? 1 : 0, { stiffness: 380, damping: 28 });
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { if (open) { setD(settings); setTimeout(() => first.current?.focus(), 0); } }, [open, settings]);
@@ -96,6 +120,23 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
               <button type="button" className="pt-btn small" onClick={onRefreshOllama}>Refresh</button>
             </span></div>
             <div className="pt-field-hint">{ollamaLine}{ollama && ollama.models.length > 0 ? ` Installed: ${ollama.models.join(', ')}.` : ''}</div></div>
+          <div className="pt-models"><div className="pt-models-head"><span>Cloud API keys</span></div>
+            {PROVIDERS.map((p) => {
+              const st = keys.find((k) => k.provider === p.id);
+              return (
+                <label key={p.id}>{p.label}{st?.present ? ` — saved (${st.hint})` : ''}
+                  <span className="pt-pick"><Ring grow><input type="password" autoComplete="off" spellCheck={false}
+                    placeholder={st?.present ? 'Paste a new key to replace' : p.keyHint}
+                    value={keyDraft[p.id] ?? ''} onChange={(e) => setKeyDraft((d) => ({ ...d, [p.id]: e.target.value }))} /></Ring>
+                    <button type="button" className="pt-btn small" onClick={() => void saveKey(p.id)}>Save key</button>
+                    <button type="button" className="pt-btn small" disabled={!st?.present} onClick={() => void testKey(p.id)}>Test</button>
+                    <button type="button" className="pt-btn small" disabled={!st?.present} onClick={() => void removeKey(p.id)}>Remove</button></span>
+                  {keyMsg[p.id] && <span className="pt-field-hint">{keyMsg[p.id]}</span>}
+                </label>
+              );
+            })}
+            <span className="pt-field-hint">Keys stay on this machine (app data file, owner-only permissions) and are never shown again. With a key saved, that provider's models appear in the composer model selector. Agent model above also accepts provider:model, e.g. anthropic:claude-sonnet-4-5.</span>
+          </div>
           <label className="pt-check"><input type="checkbox" checked={d.fallbackEnabled} onChange={(e) => set('fallbackEnabled', e.target.checked)} />Fall back to another model if the agent model fails</label>
           <label>Start Ollama automatically<Ring><select value={d.autoOllama ? 'yes' : 'no'} onChange={(e) => set('autoOllama', e.target.value === 'yes')}><option value="yes">Yes</option><option value="no">No</option></select></Ring></label>
           <div className="pt-row3">

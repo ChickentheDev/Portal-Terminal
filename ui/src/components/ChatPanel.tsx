@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel } from '../glass';
 import { useUi } from './uiContext';
 import type { ChatMsg, Decision } from './preview';
-import type { AutoMode, ChatAttachment, Snippet } from '../api';
+import { modelLabel, type AutoMode, type ChatAttachment, type ModelGroup, type Snippet } from '../api';
 import { ChatCard } from './ChatCards';
 import { corner } from './corners';
 
@@ -32,7 +32,7 @@ interface Props {
   accessMode: AutoMode;
   onAccessMode: (m: AutoMode) => void;
   model: string;
-  models: string[];
+  models: ModelGroup[];
   onModel: (m: string) => void;
   onStop: () => void;
   onSendToTerminal: (cmd: string) => void;
@@ -149,15 +149,20 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
             <div className="pt-bar-spacer" />
             <div className="pt-menu-wrap">
               <button className="pt-model-btn" aria-haspopup="menu" aria-expanded={menu === 'model'}
-                onClick={() => setMenu(menu === 'model' ? null : 'model')}>{p.model} ▾</button>
+                onClick={() => setMenu(menu === 'model' ? null : 'model')}>{modelLabel(p.model)} ▾</button>
               {menu === 'model' && (
                 <GlassPanel className="pt-menu right" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={6} shadow={0.45} role="menu" aria-label="Model">
-                  {(p.models.length ? p.models : [p.model]).map((m) => (
-                    <button key={m} role="menuitemradio" aria-checked={p.model === m}
-                      className={`pt-menu-item ${p.model === m ? 'sel' : ''}`}
-                      onClick={() => { p.onModel(m); setMenu(null); }}>
-                      <span className="pt-menu-label">{m}{p.model === m ? ' ✓' : ''}</span>
-                    </button>
+                  {(p.models.length ? p.models : [{ label: 'Ollama (local)', models: [{ id: p.model, label: modelLabel(p.model) }] }]).map((g) => (
+                    <div key={g.label}>
+                      <div className="pt-menu-group">{g.label}</div>
+                      {g.models.map((m) => (
+                        <button key={m.id} role="menuitemradio" aria-checked={p.model === m.id}
+                          className={`pt-menu-item ${p.model === m.id ? 'sel' : ''}`}
+                          onClick={() => { p.onModel(m.id); setMenu(null); }}>
+                          <span className="pt-menu-label">{m.label}{p.model === m.id ? ' ✓' : ''}</span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </GlassPanel>
               )}

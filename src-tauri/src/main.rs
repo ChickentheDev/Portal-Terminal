@@ -5,6 +5,7 @@
 mod chat;
 mod commands;
 mod ollama_setup;
+mod providers;
 
 use portal_core::PtyManager;
 use std::path::PathBuf;
@@ -128,6 +129,10 @@ fn main() {
             chat::auto_get,
             chat::auto_set,
             commands::open_url,
+            providers::provider_keys_status,
+            providers::provider_key_set,
+            providers::provider_key_remove,
+            providers::provider_key_test,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

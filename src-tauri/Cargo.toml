@@ -20,6 +20,7 @@ log.workspace = true
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+ureq = { version = "2", features = ["tls", "json"] }
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"

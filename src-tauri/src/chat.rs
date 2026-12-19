@@ -631,6 +631,121 @@ fn ollama_round(
     Ok((reply, native))
 }
 
+// ------------------------------------------------------------ cloud rounds
+
+/// Extract a text delta from one SSE `data:` payload per provider.
+/// Anthropic: content_block_delta/delta.text. Gemini: candidates parts.
+/// Groq/OpenAI: choices delta content. `[DONE]` and keepalives -> None.
+pub fn parse_sse_delta(provider: &str, data: &str) -> Option<String> {
+    let data = data.trim();
+    if data.is_empty() || data == "[DONE]" {
+        return None;
+    }
+    let v: Value = serde_json::from_str(data).ok()?;
+    match provider {
+        "anthropic" => v.pointer("/delta/text").and_then(|t| t.as_str()).map(|s| s.to_string()),
+        "gemini" => {
+            let parts = v.pointer("/candidates/0/content/parts")?.as_array()?;
+            let text: String = parts.iter()
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect();
+            if text.is_empty() { None } else { Some(text) }
+        }
+        _ => v.pointer("/choices/0/delta/content").and_then(|t| t.as_str()).map(|s| s.to_string()),
+    }
+}
+
+/// One streaming round against a cloud provider. Same contract as
+/// ollama_round; tool use rides the fenced-JSON protocol (universal),
+/// so native tool_calls are always empty here.
+fn cloud_round(
+    provider: &str, model: &str, history: &[Value],
+    on_event: &Channel<ChatEvent>, stop: &AtomicBool,
+) -> Result<(String, Vec<Value>), String> {
+    let label = crate::providers::provider_label(provider);
+    let key = crate::providers::get_key(provider).ok_or_else(|| format!(
+        "No {label} API key saved. Add one in Settings → Agent & model → Cloud API keys."))?;
+    let system = history.iter()
+        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("system"))
+        .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+        .unwrap_or_default().to_string();
+    let turns: Vec<&Value> = history.iter()
+        .filter(|m| m.get("role").and_then(|r| r.as_str()) != Some("system"))
+        .collect();
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(600))
+        .build();
+    let resp = match provider {
+        "anthropic" => {
+            let messages: Vec<Value> = turns.iter().map(|m| json!({
+                "role": m.get("role").and_then(|r| r.as_str()).unwrap_or("user"),
+                "content": m.get("content").and_then(|c| c.as_str()).unwrap_or_default(),
+            })).collect();
+            agent.post("https://api.anthropic.com/v1/messages")
+                .set("x-api-key", &key)
+                .set("anthropic-version", "2023-06-01")
+                .send_json(json!({ "model": model, "max_tokens": 8192, "stream": true,
+                                   "system": system, "messages": messages }))
+        }
+        "gemini" => {
+            let contents: Vec<Value> = turns.iter().map(|m| json!({
+                "role": if m.get("role").and_then(|r| r.as_str()) == Some("assistant") { "model" } else { "user" },
+                "parts": [{ "text": m.get("content").and_then(|c| c.as_str()).unwrap_or_default() }],
+            })).collect();
+            agent.post(&format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse&key={key}"))
+                .send_json(json!({ "systemInstruction": { "parts": [{ "text": system }] },
+                                   "contents": contents }))
+        }
+        "groq" | "openai" => {
+            let url = if provider == "groq" {
+                "https://api.groq.com/openai/v1/chat/completions"
+            } else {
+                "https://api.openai.com/v1/chat/completions"
+            };
+            agent.post(url)
+                .set("authorization", &format!("Bearer {key}"))
+                .send_json(json!({ "model": model, "stream": true, "messages": history }))
+        }
+        _ => return Err(format!("unknown provider: {provider}")),
+    };
+    let resp = match resp {
+        Ok(r) => r,
+        Err(ureq::Error::Status(code, r)) => {
+            let body = r.into_string().unwrap_or_default();
+            let detail = serde_json::from_str::<Value>(&body).ok()
+                .and_then(|v| v.pointer("/error/message").and_then(|m| m.as_str()).map(|s| s.to_string()))
+                .unwrap_or_else(|| truncate(body.trim(), 300));
+            return Err(format!("{label} returned HTTP {code}: {detail}"));
+        }
+        Err(e) => return Err(format!("Could not reach {label}: {e}")),
+    };
+    let mut reader = BufReader::new(resp.into_reader());
+    let mut reply = String::new();
+    let mut sent_visible = 0usize;
+    let mut line = String::new();
+    loop {
+        if stop.load(Ordering::SeqCst) { break; }
+        line.clear();
+        match std::io::BufRead::read_line(&mut reader, &mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                let Some(data) = line.trim().strip_prefix("data:") else { continue };
+                if let Some(delta) = parse_sse_delta(provider, data) {
+                    reply.push_str(&delta);
+                    let visible = visible_text(&reply);
+                    if visible.len() > sent_visible && visible.is_char_boundary(sent_visible) {
+                        let _ = on_event.send(ChatEvent::Stream { delta: visible[sent_visible..].to_string() });
+                        sent_visible = visible.len();
+                    }
+                }
+            }
+        }
+    }
+    Ok((reply, vec![]))
+}
+
 /// Starts a turn on a worker thread; events stream on `on_event`.
 /// Agent loop: model reply -> tool calls (native, fenced, or ```bash) ->
 /// approval card when Ask-first -> execute -> result back to model, until a
@@ -710,7 +825,13 @@ pub fn chat_send(
 
         'rounds: for round in 0..max_steps {
             if stop.load(Ordering::SeqCst) { break; }
-            let (reply, native) = match ollama_round(&host, &model, ctx, &history, &on_event, &stop) {
+            let (provider, provider_model) = crate::providers::split_model(&model);
+            let round_result = if provider == "ollama" {
+                ollama_round(&host, &model, ctx, &history, &on_event, &stop)
+            } else {
+                cloud_round(provider, provider_model, &history, &on_event, &stop)
+            };
+            let (reply, native) = match round_result {
                 Ok(v) => v,
                 Err(e) => { error = Some(e.replace("__status_", "Ollama returned ")); break; }
             };
@@ -803,7 +924,7 @@ pub fn chat_send(
             persist(msg.clone());
             let _ = on_event.send(ChatEvent::Message { message: msg });
         } else if error.is_none() && !stop.load(Ordering::SeqCst) {
-            error = Some(format!("Ollama returned no reply. Is model {model} pulled?"));
+            error = Some(format!("{model} returned no reply. Local model pulled / cloud key valid?"));
         }
         if let Some(message) = error {
             let _ = on_event.send(ChatEvent::Error { message });
@@ -1037,6 +1158,21 @@ mod tests {
         assert!(asks_permission("Can you please confirm if it's okay for me to proceed?"));
         assert!(asks_permission("I am unable to access the required folder as it is outside the working directory."));
         assert!(!asks_permission("Zipped both files into blends.zip."));
+    }
+
+    #[test]
+    fn sse_deltas_per_provider() {
+        assert_eq!(parse_sse_delta("anthropic",
+            r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}"#).as_deref(), Some("hi"));
+        assert_eq!(parse_sse_delta("gemini",
+            r#"{"candidates":[{"content":{"parts":[{"text":"a"},{"text":"b"}]}}]}"#).as_deref(), Some("ab"));
+        assert_eq!(parse_sse_delta("groq",
+            r#"{"choices":[{"delta":{"content":"yo"}}]}"#).as_deref(), Some("yo"));
+        assert_eq!(parse_sse_delta("openai",
+            r#"{"choices":[{"delta":{"content":"yo"}}]}"#).as_deref(), Some("yo"));
+        assert_eq!(parse_sse_delta("openai", "[DONE]"), None);
+        assert_eq!(parse_sse_delta("anthropic", r#"{"type":"ping"}"#), None);
+        assert_eq!(parse_sse_delta("gemini", "not json"), None);
     }
 
     #[test]

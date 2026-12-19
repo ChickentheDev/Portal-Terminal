@@ -7,3 +7,4 @@ export { checkForUpdate, openReleaseUrl, parseReleaseNotes, compareVersions, sho
 export * from './chats';
 export * from './files';
 export * from './clipboard';
+export * from './providers';

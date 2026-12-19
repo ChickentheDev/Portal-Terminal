@@ -11,6 +11,7 @@ import { SquircleDom } from './SquircleDom';
 import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
 import { checkForUpdate, mockUpdateBanner, openReleaseUrl, parseReleaseNotes, relaunchApp, shouldAutoInstall, type AvailableUpdate, type UpdateBannerPhase } from '../api/updater';
 import { ollamaStart, ollamaStatus, type OllamaStatus } from '../api/ollama';
+import { modelGroups, providerKeysStatus, type KeyStatus } from '../api/providers';
 import { OllamaSetup, mockSetupView } from './OllamaSetup';
 import { ChatPanel } from './ChatPanel';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
@@ -421,6 +422,8 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [title, setTitleRaw] = useState('New chat');
   const [accessMode, setAccessMode] = useState<AutoMode>('ask');
   const [models, setModels] = useState<string[]>([]);
+  const [keyStatus, setKeyStatus] = useState<KeyStatus[]>([]);
+  const refreshKeys = useCallback(() => { providerKeysStatus().then(setKeyStatus).catch(() => {}); }, []);
   const auto = accessMode === 'full';
   const [git, setGit] = useState<GitStatus | null>(null);
   const [treeKey, setTreeKey] = useState(0);
@@ -449,6 +452,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     chatsList().then((l) => { setChats(l); if (props.initialChat && l.some((c) => c.id === props.initialChat)) void openChat(props.initialChat); }).catch(() => {});
     autoGet().then((a) => setAccessMode(a.mode)).catch(() => {});
     ollamaStatus().then((st) => setModels(st.models)).catch(() => {});
+    refreshKeys();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(refreshGit, [refreshGit]);
   const changeAccess = (mode: AutoMode) => { setAccessMode(mode); autoSet({ mode }).then((a) => setAccessMode(a.mode)).catch(() => flash('Access mode needs the backend')); };
@@ -664,7 +668,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
               {chatH > 4 && (
                 <ChatPanel ref={inputRef} messages={messages} working={working} draft={draft} setDraft={setDraft} onSend={send} onStop={stop}
                   onSendToTerminal={sendToTerminal} onDecide={decide} snippets={settings.snippets ?? []} reveal={chatReveal}
-                  accessMode={accessMode} onAccessMode={changeAccess} model={settings.model} models={models} onModel={changeModel} />
+                  accessMode={accessMode} onAccessMode={changeAccess} model={settings.model} models={modelGroups(models, keyStatus)} onModel={changeModel} />
               )}
             </div>
             <div className="pt-term-wrap" style={{ [axis]: termHS }}>
@@ -728,7 +732,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           </GlassPanel>
         )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
-        <SettingsModal open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
+        <SettingsModal open={settingsOpen} settings={settings} onClose={() => { setSettingsOpen(false); refreshKeys(); }} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
           ollama={ollama} onRunSetup={(reinstall, repull) => { setSettingsOpen(false); setSetupRun({ reinstall, repull }); }}
           onRefreshOllama={() => { void ollamaStatus().then(setOllama).catch(() => {}); }} />
         {(setupRun || setupMock) && (
