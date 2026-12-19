@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod ollama_setup;
 
 use portal_core::PtyManager;
 use std::path::PathBuf;
@@ -14,6 +15,8 @@ pub struct AppState {
     pub settings: Mutex<portal_core::settings::Settings>,
     pub integration_dir: Option<PathBuf>,
     pub last_session: Mutex<Option<portal_core::session::SessionState>>,
+    /// Cancel flag for a running first-run Ollama setup (ollama_setup.rs).
+    pub ollama_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Bundled `shell-integration/` (resource dir), else the repo copy in dev.
@@ -63,7 +66,7 @@ fn main() {
             install_signal_handler(app.handle().clone(), pty_for_signals);
             let settings = portal_core::settings::Settings::load(&portal_core::paths::settings_file());
             let integration_dir = find_integration_dir(app);
-            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None) });
+            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None), ollama_cancel: Default::default() });
             Ok(())
         })
         // A webview reload (or navigation) drops every JS Channel; the old PTYs
@@ -103,6 +106,10 @@ fn main() {
             commands::session_get,
             commands::session_set,
             commands::ui_set_zoom,
+            ollama_setup::ollama_status,
+            ollama_setup::ollama_start,
+            ollama_setup::ollama_setup_run,
+            ollama_setup::ollama_setup_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

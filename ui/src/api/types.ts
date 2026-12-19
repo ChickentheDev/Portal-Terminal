@@ -119,6 +119,11 @@ export interface Commands {
   session_set: [{ session: SessionState }, boolean];
   /** Page zoom factor, clamped 0.25..5; returns the applied factor. */
   ui_set_zoom: [{ factor: number }, number];
+  /** First-run Ollama/Hermes setup (ollama_setup.rs). */
+  ollama_status: [Record<string, never>, import('./ollama').OllamaStatus];
+  ollama_start: [Record<string, never>, import('./ollama').OllamaStatus];
+  ollama_setup_run: [{ reinstall: boolean; repull: boolean; onEvent: unknown }, void];
+  ollama_setup_cancel: [Record<string, never>, void];
 
   // ---- planned (types + UI mocks only; Rust in dev3/dev4) ----
   chats_list: [Record<string, never>, ChatSummary[]];

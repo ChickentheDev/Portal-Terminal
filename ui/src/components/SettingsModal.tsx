@@ -2,7 +2,7 @@
 // hands it to PortalShell, which applies it live (theme, fonts, glass options).
 // Persisting needs a settings_set command (not in dev1 yet; see proposals file).
 import { useEffect, useRef, useState } from 'react';
-import { checkForUpdate, type AvailableUpdate, type Settings, type Snippet } from '../api';
+import { checkForUpdate, type AvailableUpdate, type OllamaStatus, type Settings, type Snippet } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { BRAND_ACCENT, THEMES } from './themes';
 import { LogoMark } from './Logo';
@@ -30,9 +30,12 @@ const Ring = ({ children, grow }: { children: React.ReactNode; grow?: boolean })
 
 const V039_THEME_LABEL: Record<Settings['theme'], string> = { dark: 'Black', light: 'White', 'warp-dark': 'Warp Dark', dracula: 'Dracula', nord: 'Nord', 'solarized-dark': 'Solarized Dark', 'one-dark': 'One Dark' };
 
-export function SettingsModal({ open, settings, onClose, onSave, flash, version, glassActive }: {
+export function SettingsModal({ open, settings, onClose, onSave, flash, version, glassActive, ollama, onRunSetup, onRefreshOllama }: {
   open: boolean; settings: Settings; onClose: () => void; onSave: (s: Settings) => void; flash: (t: string) => void;
   version?: string; glassActive?: 'webgl2' | 'fallback';
+  ollama?: OllamaStatus | null;
+  onRunSetup?: (reinstall: boolean, repull: boolean) => void;
+  onRefreshOllama?: () => void;
 }) {
   const ui = useUi();
   const [d, setD] = useState<Settings>(settings);
@@ -61,6 +64,12 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
   });
   const gp = glassPrefs(d);
   const snippets: Snippet[] = d.snippets ?? [];
+  const ollamaLine = !ollama ? 'Checking Ollama…'
+    : !ollama.localHost ? `Ollama address points at another machine (${d.host}).`
+    : ollama.running && ollama.modelPresent ? `Ollama${ollama.version ? ` ${ollama.version}` : ''} is running and ${ollama.model} is installed.`
+    : ollama.running ? `Ollama is running, but ${ollama.model} is not downloaded yet.`
+    : ollama.binaryPresent ? 'Ollama is installed but not running.'
+    : 'Ollama is not installed on this machine yet.';
   return (
     <>
       {open && <div className="pt-scrim pt-scrim-modal" onMouseDown={onClose} aria-hidden="true" />}
@@ -73,15 +82,20 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
           <div className="pt-section">Agent &amp; model</div>
           <label>Agent model
             <span className="pt-pick"><Ring grow><input ref={first} value={d.model} spellCheck={false} onChange={(e) => set('model', e.target.value)} /></Ring>
-              <button type="button" className="pt-btn small" onClick={() => flash('Model pulls arrive in dev4')}>Pull model</button></span>
+              <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(false, true)}>Pull model</button></span>
             <span className="pt-field-hint">Hermes 3 8B is the default agent. Pull downloads the model into Ollama.</span>
           </label>
           <label>Ollama address
             <Ring><input value={d.host} spellCheck={false} onChange={(e) => set('host', e.target.value)} /></Ring>
             <span className="pt-field-hint">Another machine? Enter its address, e.g. 192.168.1.10 — the port defaults to 11434.</span>
           </label>
-          <div className="pt-models"><div className="pt-models-head"><span>Installed models</span><button type="button" className="pt-btn small" onClick={() => flash('Model list arrives in dev4')}>Refresh</button></div>
-            <div className="pt-field-hint">The model list, pulls and the fallback chain need the Ollama backend (dev4).</div></div>
+          <div className="pt-models"><div className="pt-models-head"><span>Local AI setup</span>
+            <span className="pt-pick">
+              <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(true, false)}>Reinstall Ollama</button>
+              <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(false, true)}>Re-pull model</button>
+              <button type="button" className="pt-btn small" onClick={onRefreshOllama}>Refresh</button>
+            </span></div>
+            <div className="pt-field-hint">{ollamaLine}{ollama && ollama.models.length > 0 ? ` Installed: ${ollama.models.join(', ')}.` : ''}</div></div>
           <label className="pt-check"><input type="checkbox" checked={d.fallbackEnabled} onChange={(e) => set('fallbackEnabled', e.target.checked)} />Fall back to another model if the agent model fails</label>
           <label>Start Ollama automatically<Ring><select value={d.autoOllama ? 'yes' : 'no'} onChange={(e) => set('autoOllama', e.target.value === 'yes')}><option value="yes">Yes</option><option value="no">No</option></select></Ring></label>
           <div className="pt-row3">

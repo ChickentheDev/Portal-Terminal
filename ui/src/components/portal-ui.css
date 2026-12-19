@@ -382,3 +382,44 @@
 .pt-copy.is-ok svg { color: var(--pg-accent); }
 .pt-copy.is-fail { color: var(--pt-bad); }
 .pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- first-run Ollama setup overlay (Sam, 2026-12-19) ---- */
+.pt-scrim-setup { z-index: 40; background: rgba(0,0,0,.55); }
+.pt-setup { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 41;
+  width: min(560px, 92vw); padding: 22px 24px 18px; color: var(--pt-fg);
+  display: flex; flex-direction: column; gap: 14px; }
+.pt-setup-head { display: flex; gap: 14px; align-items: flex-start; }
+.pt-setup-head h2 { margin: 0 0 4px; font-size: 19px; font-weight: 600; }
+.pt-setup-head p { margin: 0; font-size: 13px; color: var(--pt-fg2); }
+.pt-setup-steps { list-style: none; margin: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+  --pt-r: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--pt-line); font-size: 13.5px; }
+.pt-setup-steps li { display: flex; align-items: center; gap: 10px; color: var(--pt-fg3); }
+.pt-setup-steps li.active { color: var(--pt-fg); font-weight: 500; }
+.pt-setup-steps li.done { color: var(--pt-fg2); }
+.pt-setup-dot { width: 18px; height: 18px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; font-size: 11px; box-shadow: inset 0 0 0 1px var(--pt-line); color: var(--on-accent); }
+.pt-setup-steps li.done .pt-setup-dot { background: var(--pg-accent); box-shadow: none; }
+.pt-setup-steps li.active .pt-setup-dot { box-shadow: inset 0 0 0 2px var(--pg-accent);
+  animation: pt-setup-pulse 1.1s ease-in-out infinite; }
+@keyframes pt-setup-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.78); opacity: .55; } }
+.pt-setup-note { margin: 0; font-size: 13px; color: var(--pt-fg2); }
+.pt-setup-error { color: var(--pt-bad); }
+.pt-setup-bar { height: 10px; border-radius: var(--radius-pill); overflow: hidden;
+  background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px var(--pt-line); }
+.pt-setup-bar i { display: block; height: 100%; border-radius: inherit; position: relative;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pg-accent) 72%, #fff), var(--pg-accent));
+  transition: width .45s cubic-bezier(.2,.9,.25,1); overflow: hidden; }
+.pt-setup-bar i::after { content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.22) 0 10px, transparent 10px 22px);
+  animation: pt-setup-stripes .8s linear infinite; }
+.pt-setup-bar i.done::after { animation: none; opacity: 0; }
+@keyframes pt-setup-stripes { from { transform: translateX(-31px); } to { transform: translateX(0); } }
+.pt-setup-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--pt-fg2); }
+.pt-setup-meta span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-setup-pct { font-family: var(--pt-mono); white-space: nowrap; color: var(--pt-fg); }
+.pt-setup-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pt-setup-actions .pt-btn { padding: 7px 16px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-setup-bar i { transition: none; }
+  .pt-setup-bar i::after, .pt-setup-steps li.active .pt-setup-dot { animation: none; }
+}

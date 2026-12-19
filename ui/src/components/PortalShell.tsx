@@ -10,6 +10,8 @@ import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
 import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
 import { checkForUpdate, type AvailableUpdate } from '../api/updater';
+import { ollamaStart, ollamaStatus, type OllamaStatus } from '../api/ollama';
+import { OllamaSetup, mockSetupView } from './OllamaSetup';
 import { ChatPanel } from './ChatPanel';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 import type { BlockInfo, PaneHandle, PaneShortcut } from './GlassTerminal';
@@ -140,7 +142,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [paletteOpen, setPaletteOpen] = useState(!!props.initialPalette);
   const [settingsOpen, setSettingsOpen] = useState(!!props.initialSettingsOpen);
   const openSettings = useCallback(() => { setPaletteOpen(false); setSettingsOpen(true); }, []);
-  const overlayOpen = paletteOpen || settingsOpen;
+  const overlayOpen = paletteOpen || settingsOpen; // setup overlay renders above both
   const layout: Layout = props.initialLayout ?? (settings.layout === 'side' ? 'side' : 'stacked'); // Greg's settings.layout
   const setLayout = (f: (l: Layout) => Layout) => props.setSettings({ ...settings, layout: f(layout) });
   const [searchOpen, setSearchOpen] = useState(false);
@@ -154,6 +156,42 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     const t = window.setTimeout(() => { void checkForUpdate().then((r) => { if (r.status === 'available') setUpdate(r.update); }); }, 4000);
     return () => window.clearTimeout(t);
   }, []);
+  // First-run local-AI setup (Sam, 2026-12-19): if Ollama or the Hermes model
+  // is missing on this machine, show the setup overlay (install needs the
+  // user's click there). Installed-but-stopped auto-starts quietly when
+  // Settings > Start Ollama automatically is on. Skip is remembered;
+  // Settings > Agent & model can re-run setup any time.
+  const [ollama, setOllama] = useState<OllamaStatus | null>(null);
+  const [setupRun, setSetupRun] = useState<{ reinstall: boolean; repull: boolean } | null>(null);
+  const setupMock = mockSetupView(new URLSearchParams(location.search).get('setup') ?? '');
+  useEffect(() => {
+    if (setupMock) return;
+    let live = true;
+    void ollamaStatus().then(async (st) => {
+      if (!live) return;
+      setOllama(st);
+      if (!st.localHost) return;
+      if (st.needsSetup) {
+        if (localStorage.getItem('pt.ollamaSetupSkipped') !== '1') setSetupRun({ reinstall: false, repull: false });
+      } else if (!st.running && settings.autoOllama) {
+        const next = await ollamaStart().catch(() => st);
+        if (live) setOllama(next);
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const closeSetup = (skipped: boolean) => {
+    if (skipped) localStorage.setItem('pt.ollamaSetupSkipped', '1');
+    setSetupRun(null);
+    void ollamaStatus().then(setOllama).catch(() => {});
+  };
+  const setupDone = () => {
+    localStorage.removeItem('pt.ollamaSetupSkipped');
+    setSetupRun(null);
+    void ollamaStatus().then(setOllama).catch(() => {});
+    flash('Local AI ready — Hermes 3 8B is installed');
+  };
   const installUpdate = async () => {
     if (!update) return;
     setUpdBusy(true);
@@ -634,7 +672,13 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           </GlassPanel>
         )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
-        <SettingsModal open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode} />
+        <SettingsModal open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
+          ollama={ollama} onRunSetup={(reinstall, repull) => { setSettingsOpen(false); setSetupRun({ reinstall, repull }); }}
+          onRefreshOllama={() => { void ollamaStatus().then(setOllama).catch(() => {}); }} />
+        {(setupRun || setupMock) && (
+          <OllamaSetup status={ollama} mock={setupMock} reinstall={setupRun?.reinstall} repull={setupRun?.repull}
+            onClose={closeSetup} onDone={setupDone} />
+        )}
       </div>
     </UiCtx.Provider>
   );
