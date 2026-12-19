@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.4 — 2026-12-19
 
 ### Added
 - **Hugging Face model downloads + Settings cleanup (Sam, 2026-12-19):** Settings → Agent & model → Hugging Face models searches the Hub for GGUF repos, lists single-file quants with sizes, downloads with a progress bar (cancel supported), then imports into Ollama via `ollama create` so the model appears in the composer selector. Optional HF token field for gated repos (stored with the provider keys). Settings reorganized: Agent & model / Appearance / Slash commands up front, everything else (Ollama address, fallback, context/steps/timeout, instructions, shell, shell integration, nano) under a collapsible **Advanced** sub-divider, Updates & about last.

@@ -133,7 +133,7 @@ export function App() {
   return (
     <div className="app" data-view={view} data-layout={settings.layout === 'side' ? 'side' : 'stacked'}>
       <header className="top" data-tauri-drag-region>
-        <div className="brand">Portal Terminal <span className="ver">v{info?.version ?? '0.4.3'}</span></div>
+        <div className="brand">Portal Terminal <span className="ver">v{info?.version ?? '0.4.4'}</span></div>
         <nav className="seg" role="tablist" aria-label="View">
           {(['chat', 'split', 'term'] as View[]).map((v) => (
             <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)} role="tab" aria-selected={view === v}>
