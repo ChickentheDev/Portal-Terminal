@@ -3,8 +3,10 @@
 //! as v0.3.9, old `{created,updated,messages:[{role,content}]}` files are
 //! read and normalized), `chat_send` streaming Ollama `/api/chat` NDJSON
 //! onto a Channel, plus `git_status`, `files_list`, `auto_get/set`.
-//! Tool-approval agent loop is not here yet: `tool_decide` accepts and
-//! records nothing because no approval events are emitted yet.
+//! Agent tool loop: the model gets Ollama `tools` plus a fenced-JSON
+//! fallback protocol; plain ```bash blocks are also routed through the
+//! approval card. Approved commands run in the working directory, results
+//! feed back to the model, loop capped by settings.max_steps.
 
 use crate::ollama_setup::{http_request, parse_host, read_chunked, read_headers};
 use crate::AppState;
@@ -14,6 +16,7 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
@@ -156,6 +159,17 @@ pub fn chats_delete(state: State<'_, AppState>, chat_id: String) -> bool {
 pub enum ChatEvent {
     Stream { delta: String },
     Message { message: Value },
+    Approval {
+        id: String,
+        kind: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        command: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lines: Option<Vec<Value>>,
+    },
+    Running { command: Option<String> },
     Error { message: String },
     Done,
 }
@@ -170,9 +184,400 @@ pub struct ChatAttachment {
     pub data: Option<String>,
 }
 
+// ------------------------------------------------------------ agent tools
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    pub name: String,
+    pub args: Value,
+}
+
+const TOOL_PROTOCOL: &str = "\n\nTOOL USE — you can act on this computer. When the user asks you to look at, find, run, read, or change anything, DO it with a tool instead of telling the user commands to run.\nEmit exactly one tool call per reply as a fenced block:\n```tool\n{\"name\":\"run_command\",\"command\":\"ls ~/Documents/*.blend\"}\n```\nTools: run_command {command}, file_read {path}, file_list {path}, file_write {path, content}, file_edit {path, find, replace}. Paths are relative to the working directory unless absolute. After a tool call, stop and wait — the result comes back as a [tool result] message, then continue or answer. Never put shell commands in ```bash blocks as instructions for the user; use run_command. Plain text with no tool block is your final answer.";
+
+fn tool_defs() -> Value {
+    let f = |name: &str, desc: &str, props: Value, req: Value| json!({
+        "type": "function",
+        "function": { "name": name, "description": desc,
+            "parameters": { "type": "object", "properties": props, "required": req } }
+    });
+    json!([
+        f("run_command", "Run a shell command in the working directory", json!({"command":{"type":"string"}}), json!(["command"])),
+        f("file_read", "Read a text file", json!({"path":{"type":"string"}}), json!(["path"])),
+        f("file_list", "List a directory", json!({"path":{"type":"string"}}), json!([])),
+        f("file_write", "Write a whole file", json!({"path":{"type":"string"},"content":{"type":"string"}}), json!(["path","content"])),
+        f("file_edit", "Replace exact text in a file", json!({"path":{"type":"string"},"find":{"type":"string"},"replace":{"type":"string"}}), json!(["path","find","replace"])),
+    ])
+}
+
+/// Parse tool calls from a model reply: native Ollama tool_calls first,
+/// then ```tool fenced JSON, then plain ```bash/sh blocks (small models
+/// often ignore the protocol and just print commands — route those through
+/// approval instead of showing them as instructions).
+pub fn parse_tool_calls(reply: &str, native: &[Value]) -> Vec<ToolCall> {
+    let mut out = vec![];
+    for tc in native {
+        let name = tc.pointer("/function/name").and_then(|v| v.as_str()).unwrap_or_default();
+        if name.is_empty() { continue; }
+        let args = match tc.pointer("/function/arguments") {
+            Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(json!({})),
+            Some(v) => v.clone(),
+            None => json!({}),
+        };
+        out.push(ToolCall { name: name.to_string(), args });
+    }
+    if !out.is_empty() { return out; }
+    let mut rest = reply;
+    while let Some(start) = rest.find("```") {
+        let after = &rest[start + 3..];
+        let Some(nl) = after.find('\n') else { break };
+        let lang = after[..nl].trim().to_lowercase();
+        let body = &after[nl + 1..];
+        let Some(end) = body.find("```") else { break };
+        let block = body[..end].trim();
+        match lang.as_str() {
+            "tool" | "tool_call" | "json" => {
+                if let Ok(v) = serde_json::from_str::<Value>(block) {
+                    if let Some(name) = v.get("name").and_then(|n| n.as_str()) {
+                        let args = v.get("arguments").or_else(|| v.get("args")).cloned().unwrap_or_else(|| v.clone());
+                        out.push(ToolCall { name: name.to_string(), args });
+                    }
+                }
+            }
+            "bash" | "sh" | "shell" | "zsh" => {
+                let cmd: Vec<&str> = block.lines().map(|l| l.trim().trim_start_matches("$ "))
+                    .filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+                if !cmd.is_empty() {
+                    out.push(ToolCall { name: "run_command".into(), args: json!({ "command": cmd.join("\n") }) });
+                }
+            }
+            _ => {}
+        }
+        rest = &body[end + 3..];
+    }
+    out
+}
+
+/// Reply text with tool fences removed (what the user should see).
+fn visible_text(reply: &str) -> String {
+    let mut out = String::new();
+    let mut rest = reply;
+    while let Some(start) = rest.find("```") {
+        let after = &rest[start + 3..];
+        let Some(nl) = after.find('\n') else { break };
+        let lang = after[..nl].trim().to_lowercase();
+        let body = &after[nl + 1..];
+        let Some(end) = body.find("```") else {
+            out.push_str(&rest[..start]);
+            return out.trim().to_string();
+        };
+        if matches!(lang.as_str(), "tool" | "tool_call" | "bash" | "sh" | "shell" | "zsh") {
+            out.push_str(&rest[..start]);
+        } else {
+            out.push_str(&rest[..start + 3 + nl + 1 + end + 3]);
+        }
+        rest = &body[end + 3..];
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+fn expand_home(p: &str) -> PathBuf {
+    if let Some(rest) = p.strip_prefix("~/") {
+        if let Some(home) = dirs_home() { return home.join(rest); }
+    }
+    PathBuf::from(p)
+}
+fn dirs_home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// Resolve a tool path inside the working dir; absolute paths allowed only
+/// under home. Secrets and VCS/dependency dirs are always refused.
+fn safe_path(cwd: &Path, raw: &str) -> Result<PathBuf, String> {
+    let p = expand_home(raw);
+    let joined = if p.is_absolute() { p } else { cwd.join(p) };
+    // Lexical normalization (no filesystem access needed for new files).
+    let mut norm = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            std::path::Component::ParentDir => { norm.pop(); }
+            std::path::Component::CurDir => {}
+            other => norm.push(other.as_os_str()),
+        }
+    }
+    let home = dirs_home().unwrap_or_else(|| cwd.to_path_buf());
+    if !norm.starts_with(cwd) && !norm.starts_with(&home) {
+        return Err(format!("path outside working directory/home: {raw}"));
+    }
+    for part in norm.components() {
+        let s = part.as_os_str().to_string_lossy();
+        if matches!(s.as_ref(), ".git" | "node_modules" | "dist" | ".ssh" | ".aws" | ".gnupg") {
+            return Err(format!("refusing to touch {s}"));
+        }
+    }
+    let name = norm.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if name == ".env" || name.starts_with(".env.") || name.ends_with(".pem") || name.ends_with(".key")
+        || name.starts_with("id_rsa") || name.contains("credential") || name.contains("secret") {
+        return Err("refusing to touch secret files".into());
+    }
+    Ok(norm)
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.len() <= max { return s.to_string(); }
+    let mut end = max;
+    while !s.is_char_boundary(end) { end -= 1; }
+    format!("{}\n…[truncated {} bytes]", &s[..end], s.len() - max)
+}
+
+struct ToolOutcome {
+    /// Text fed back to the model.
+    result: String,
+    /// Chat message to persist/show (cmd card), if any.
+    card: Option<Value>,
+}
+
+fn run_shell(command: &str, cwd: &Path, timeout_s: u64, stop: &AtomicBool) -> ToolOutcome {
+    let started = std::time::Instant::now();
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", command]);
+        c
+    } else {
+        let mut c = std::process::Command::new("/bin/sh");
+        c.args(["-lc", command]);
+        c
+    };
+    let child = cmd.current_dir(cwd)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) => return ToolOutcome { result: format!("failed to start: {e}"), card: None },
+    };
+    // Drain pipes on threads so a chatty command cannot deadlock on a full pipe.
+    let mut out_pipe = child.stdout.take();
+    let mut err_pipe = child.stderr.take();
+    let out_t = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(p) = out_pipe.as_mut() { let _ = p.read_to_string(&mut s); }
+        s
+    });
+    let err_t = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(p) = err_pipe.as_mut() { let _ = p.read_to_string(&mut s); }
+        s
+    });
+    let deadline = started + Duration::from_secs(timeout_s.max(5));
+    let (code, note) = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break (status.code(), String::new()),
+            Ok(None) => {
+                if stop.load(Ordering::SeqCst) {
+                    let _ = child.kill();
+                    break (None, "stopped by user".to_string());
+                }
+                if std::time::Instant::now() > deadline {
+                    let _ = child.kill();
+                    break (None, format!("timed out after {timeout_s}s"));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => break (None, e.to_string()),
+        }
+    };
+    let stdout = out_t.join().unwrap_or_default();
+    let stderr = err_t.join().unwrap_or_default();
+    let ms = started.elapsed().as_millis() as u64;
+    let mut output = stdout;
+    if !stderr.trim().is_empty() {
+        if !output.is_empty() && !output.ends_with('\n') { output.push('\n'); }
+        output.push_str(&stderr);
+    }
+    if !note.is_empty() {
+        if !output.is_empty() && !output.ends_with('\n') { output.push('\n'); }
+        output.push_str(&note);
+    }
+    let output = truncate(output.trim_end(), 20_000);
+    let result = format!("exit code: {}\n{}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()),
+        if output.is_empty() { "(no output)".to_string() } else { output.clone() });
+    ToolOutcome {
+        result,
+        card: Some(json!({ "role": "cmd", "command": command, "code": code, "ms": ms, "output": output })),
+    }
+}
+
+fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) -> ToolOutcome {
+    let arg = |k: &str| call.args.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    match call.name.as_str() {
+        "run_command" => {
+            let command = arg("command");
+            if command.trim().is_empty() {
+                return ToolOutcome { result: "error: empty command".into(), card: None };
+            }
+            run_shell(&command, cwd, timeout_s, stop)
+        }
+        "file_read" => match safe_path(cwd, &arg("path")) {
+            Ok(p) => match std::fs::read_to_string(&p) {
+                Ok(text) => ToolOutcome { result: truncate(&text, 20_000), card: None },
+                Err(e) => ToolOutcome { result: format!("error reading {}: {e}", p.display()), card: None },
+            },
+            Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
+        },
+        "file_list" => {
+            let raw = arg("path");
+            match safe_path(cwd, if raw.is_empty() { "." } else { &raw }) {
+                Ok(p) => match std::fs::read_dir(&p) {
+                    Ok(entries) => {
+                        let mut names: Vec<String> = entries.flatten().map(|e| {
+                            let n = e.file_name().to_string_lossy().into_owned();
+                            if e.path().is_dir() { format!("{n}/") } else { n }
+                        }).collect();
+                        names.sort();
+                        ToolOutcome { result: if names.is_empty() { "(empty)".into() } else { names.join("\n") }, card: None }
+                    }
+                    Err(e) => ToolOutcome { result: format!("error listing {}: {e}", p.display()), card: None },
+                },
+                Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
+            }
+        }
+        "file_write" => match safe_path(cwd, &arg("path")) {
+            Ok(p) => {
+                if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
+                match std::fs::write(&p, arg("content")) {
+                    Ok(()) => ToolOutcome { result: format!("wrote {}", p.display()), card: None },
+                    Err(e) => ToolOutcome { result: format!("error writing {}: {e}", p.display()), card: None },
+                }
+            }
+            Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
+        },
+        "file_edit" => match safe_path(cwd, &arg("path")) {
+            Ok(p) => {
+                let find = arg("find");
+                match std::fs::read_to_string(&p) {
+                    Ok(text) if !find.is_empty() && text.contains(&find) => {
+                        match std::fs::write(&p, text.replacen(&find, &arg("replace"), 1)) {
+                            Ok(()) => ToolOutcome { result: format!("edited {}", p.display()), card: None },
+                            Err(e) => ToolOutcome { result: format!("error writing {}: {e}", p.display()), card: None },
+                        }
+                    }
+                    Ok(_) => ToolOutcome { result: "error: find text not present in file".into(), card: None },
+                    Err(e) => ToolOutcome { result: format!("error reading {}: {e}", p.display()), card: None },
+                }
+            }
+            Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
+        },
+        other => ToolOutcome { result: format!("error: unknown tool {other}"), card: None },
+    }
+}
+
+/// Diff lines for the write/edit approval card.
+fn diff_lines(call: &ToolCall, cwd: &Path) -> Vec<Value> {
+    let arg = |k: &str| call.args.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let mut lines = vec![];
+    if call.name == "file_write" {
+        if let Ok(p) = safe_path(cwd, &arg("path")) {
+            if let Ok(old) = std::fs::read_to_string(&p) {
+                for l in old.lines().take(40) { lines.push(json!({"t":"-","s":l})); }
+            }
+        }
+        for l in arg("content").lines().take(60) { lines.push(json!({"t":"+","s":l})); }
+    } else {
+        for l in arg("find").lines() { lines.push(json!({"t":"-","s":l})); }
+        for l in arg("replace").lines() { lines.push(json!({"t":"+","s":l})); }
+    }
+    lines
+}
+
+fn needs_approval(call: &ToolCall) -> bool {
+    matches!(call.name.as_str(), "run_command" | "file_write" | "file_edit")
+}
+
+/// One Ollama /api/chat round. Streams visible text deltas (tool fences are
+/// held back so the user never sees raw tool JSON), returns full reply +
+/// native tool_calls.
+#[allow(clippy::too_many_arguments)]
+fn ollama_round(
+    host: &str, model: &str, ctx: i64, history: &[Value],
+    on_event: &Channel<ChatEvent>, stop: &AtomicBool,
+) -> Result<(String, Vec<Value>), String> {
+    let (h, port, _) = parse_host(host);
+    let body = json!({
+        "model": model, "messages": history, "stream": true,
+        "tools": tool_defs(), "options": { "num_ctx": ctx },
+    }).to_string();
+    let stream = http_request(&h, port, "POST", "/api/chat", Some(&body), Duration::from_secs(600))
+        .map_err(|e| format!("Could not reach Ollama at {host} ({e}). Is it running? Settings → Agent & model can install/start it."))?;
+    let mut reader = BufReader::new(stream);
+    let (status, chunked, len) = read_headers(&mut reader)
+        .map_err(|e| format!("Ollama connection failed: {e}"))?;
+    if status != 200 {
+        let mut buf = String::new();
+        let _ = reader.read_to_string(&mut buf);
+        // Older Ollama / model without tool support rejects `tools`: caller
+        // retries without it (fenced protocol still works).
+        return Err(format!("__status_{status}: {}", buf.trim()));
+    }
+    let mut reply = String::new();
+    let mut native: Vec<Value> = vec![];
+    let mut sent_visible = 0usize;
+    let mut pending = String::new();
+    let mut handle = |line: &str, reply: &mut String, native: &mut Vec<Value>, sent: &mut usize| {
+        if let Ok(v) = serde_json::from_str::<Value>(line) {
+            if let Some(calls) = v.pointer("/message/tool_calls").and_then(|c| c.as_array()) {
+                native.extend(calls.iter().cloned());
+            }
+            if let Some(delta) = v.pointer("/message/content").and_then(|c| c.as_str()) {
+                if !delta.is_empty() {
+                    reply.push_str(delta);
+                    // Hold back anything from the first tool/bash fence on.
+                    let visible = visible_text(reply);
+                    if visible.len() > *sent && visible.is_char_boundary(*sent) {
+                        let _ = on_event.send(ChatEvent::Stream { delta: visible[*sent..].to_string() });
+                        *sent = visible.len();
+                    }
+                }
+            }
+        }
+    };
+    let mut feed = |bytes: &[u8], reply: &mut String, native: &mut Vec<Value>, sent: &mut usize, pending: &mut String| {
+        pending.push_str(&String::from_utf8_lossy(bytes));
+        while let Some(i) = pending.find('\n') {
+            let line: String = pending.drain(..=i).collect();
+            handle(line.trim(), reply, native, sent);
+        }
+    };
+    if chunked {
+        let stop_ref = stop;
+        let _ = read_chunked(&mut reader, &mut |bytes| {
+            if !stop_ref.load(Ordering::SeqCst) {
+                feed(bytes, &mut reply, &mut native, &mut sent_visible, &mut pending);
+            }
+        });
+    } else {
+        let mut limited = reader.take(len.unwrap_or(u64::MAX));
+        let mut buf = [0u8; 8192];
+        loop {
+            if stop.load(Ordering::SeqCst) { break; }
+            match limited.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => feed(&buf[..n], &mut reply, &mut native, &mut sent_visible, &mut pending),
+            }
+        }
+    }
+    if !pending.trim().is_empty() && !stop.load(Ordering::SeqCst) {
+        handle(pending.trim(), &mut reply, &mut native, &mut sent_visible);
+    }
+    Ok((reply, native))
+}
+
 /// Starts a turn on a worker thread; events stream on `on_event`.
-/// History comes from the stored chat; the reply is persisted at the end
-/// (partial reply too, if stopped).
+/// Agent loop: model reply -> tool calls (native, fenced, or ```bash) ->
+/// approval card when Ask-first -> execute -> result back to model, until a
+/// plain-text final answer or settings.max_steps. Final reply and cmd cards
+/// are persisted.
 #[tauri::command]
 pub fn chat_send(
     state: State<'_, AppState>,
@@ -182,9 +587,12 @@ pub fn chat_send(
     on_event: Channel<ChatEvent>,
 ) -> Result<(), String> {
     let mut chat = read_chat(&chat_id).ok_or_else(|| format!("unknown chat: {chat_id}"))?;
-    let (host, model, ctx, instructions) = {
+    let (host, model, ctx, instructions, cwd, max_steps, timeout_s, auto_mode) = {
         let s = state.settings.lock().unwrap();
-        (s.host.clone(), s.model.clone(), s.ctx, s.instructions.clone())
+        let mode = s.extra.get("autoMode").and_then(|v| v.as_str()).unwrap_or("ask").to_string();
+        (s.host.clone(), s.model.clone(), s.ctx, s.instructions.clone(),
+         expand_home(&s.start_dir), s.max_steps.clamp(1, 30) as usize,
+         s.timeout.clamp(5, 3600) as u64, mode)
     };
     let mut user_text = text.clone();
     if let Some(atts) = &attachments {
@@ -196,11 +604,18 @@ pub fn chat_send(
     chat.updated_at = now_ms();
     write_chat(&chat)?;
 
-    let mut history = vec![json!({ "role": "system", "content": instructions })];
+    let system = format!("{instructions}{TOOL_PROTOCOL}\nWorking directory: {}", cwd.display());
+    let mut history = vec![json!({ "role": "system", "content": system })];
     for m in &chat.messages {
         let role = match m.get("role").and_then(|r| r.as_str()) {
             Some("ai") => "assistant",
             Some("user") => "user",
+            Some("cmd") => {
+                let cmd = m.get("command").and_then(|t| t.as_str()).unwrap_or_default();
+                let out = m.get("output").and_then(|t| t.as_str()).unwrap_or_default();
+                history.push(json!({ "role": "user", "content": format!("[tool result] $ {cmd}\n{}", truncate(out, 4000)) }));
+                continue;
+            }
             _ => continue,
         };
         let content = if role == "user" && m == chat.messages.last().unwrap() {
@@ -216,100 +631,113 @@ pub fn chat_send(
     let stop = Arc::new(AtomicBool::new(false));
     state.chat_stops.lock().unwrap().insert(chat_id.clone(), stop.clone());
     let stops = state.chat_stops.clone();
+    let decisions = state.tool_decisions.clone();
+    let remembered = state.tool_remembered.clone();
 
     std::thread::spawn(move || {
-        let finish = |reply: &str, err: Option<String>| {
-            if !reply.is_empty() {
-                if let Some(mut c) = read_chat(&chat_id) {
-                    c.messages.push(json!({ "role": "ai", "text": reply }));
-                    c.updated_at = now_ms();
-                    let _ = write_chat(&c);
-                }
-                let _ = on_event.send(ChatEvent::Message {
-                    message: json!({ "role": "ai", "text": reply }),
-                });
+        let persist = |msg: Value| {
+            if let Some(mut c) = read_chat(&chat_id) {
+                c.messages.push(msg);
+                c.updated_at = now_ms();
+                let _ = write_chat(&c);
             }
-            if let Some(message) = err {
-                let _ = on_event.send(ChatEvent::Error { message });
-            }
-            let _ = on_event.send(ChatEvent::Done);
-            stops.lock().unwrap().remove(&chat_id);
         };
+        let mut final_reply = String::new();
+        let mut error: Option<String> = None;
 
-        let (h, port, _) = parse_host(&host);
-        let body = json!({
-            "model": model,
-            "messages": history,
-            "stream": true,
-            "options": { "num_ctx": ctx },
-        })
-        .to_string();
-        let stream = match http_request(&h, port, "POST", "/api/chat", Some(&body), Duration::from_secs(600)) {
-            Ok(s) => s,
-            Err(e) => {
-                return finish("", Some(format!(
-                    "Could not reach Ollama at {host} ({e}). Is it running? Settings → Agent & model can install/start it."
-                )));
+        'rounds: for round in 0..max_steps {
+            if stop.load(Ordering::SeqCst) { break; }
+            let (reply, native) = match ollama_round(&host, &model, ctx, &history, &on_event, &stop) {
+                Ok(v) => v,
+                Err(e) => { error = Some(e.replace("__status_", "Ollama returned ")); break; }
+            };
+            if stop.load(Ordering::SeqCst) {
+                final_reply = visible_text(&reply);
+                break;
             }
-        };
-        let mut reader = BufReader::new(stream);
-        let (status, chunked, len) = match read_headers(&mut reader) {
-            Ok(v) => v,
-            Err(e) => return finish("", Some(format!("Ollama connection failed: {e}"))),
-        };
-        if status != 200 {
-            let mut buf = String::new();
-            let _ = reader.read_to_string(&mut buf);
-            return finish("", Some(format!("Ollama returned {status}: {}", buf.trim())));
-        }
-
-        let mut reply = String::new();
-        let mut pending = String::new();
-        let handle_line = |line: &str, reply: &mut String| {
-            if let Ok(v) = serde_json::from_str::<Value>(line) {
-                if let Some(delta) = v.pointer("/message/content").and_then(|c| c.as_str()) {
-                    if !delta.is_empty() {
-                        reply.push_str(delta);
-                        let _ = on_event.send(ChatEvent::Stream { delta: delta.to_string() });
+            let calls = parse_tool_calls(&reply, &native);
+            let visible = visible_text(&reply);
+            if calls.is_empty() {
+                final_reply = visible;
+                break;
+            }
+            if !visible.is_empty() {
+                history.push(json!({ "role": "assistant", "content": visible }));
+            }
+            for call in &calls {
+                if stop.load(Ordering::SeqCst) { break 'rounds; }
+                let label = match call.name.as_str() {
+                    "run_command" => call.args.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                    _ => format!("{} {}", call.name, call.args.get("path").and_then(|v| v.as_str()).unwrap_or_default()),
+                };
+                let approved = if !needs_approval(call) || auto_mode == "auto"
+                    || remembered.lock().unwrap().contains(&call.name) {
+                    true
+                } else {
+                    let id = format!("tool-{}-{}-{}", now_ms(), round, label.len());
+                    let (tx, rx): (Sender<(bool, bool)>, Receiver<(bool, bool)>) = channel();
+                    decisions.lock().unwrap().insert(id.clone(), tx);
+                    let event = if call.name == "run_command" {
+                        ChatEvent::Approval { id: id.clone(), kind: "command".into(),
+                            command: Some(label.clone()), path: None, lines: None }
+                    } else {
+                        ChatEvent::Approval { id: id.clone(),
+                            kind: if call.name == "file_write" { "write".into() } else { "edit".into() },
+                            command: None,
+                            path: Some(call.args.get("path").and_then(|v| v.as_str()).unwrap_or_default().to_string()),
+                            lines: Some(diff_lines(call, &cwd)) }
+                    };
+                    let _ = on_event.send(event);
+                    // Wait for Run/Deny; stop button also breaks the wait.
+                    let mut decision = None;
+                    while decision.is_none() {
+                        match rx.recv_timeout(Duration::from_millis(200)) {
+                            Ok(d) => decision = Some(d),
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                                if stop.load(Ordering::SeqCst) { decision = Some((false, false)); }
+                            }
+                            Err(_) => decision = Some((false, false)),
+                        }
                     }
+                    decisions.lock().unwrap().remove(&id);
+                    let (yes, remember) = decision.unwrap();
+                    if yes && remember {
+                        remembered.lock().unwrap().insert(call.name.clone());
+                    }
+                    yes
+                };
+                if !approved {
+                    history.push(json!({ "role": "user",
+                        "content": format!("[tool result] user denied: {label}. Do not retry it; explain or ask instead.") }));
+                    continue;
                 }
+                let _ = on_event.send(ChatEvent::Running { command: Some(label.clone()) });
+                let outcome = execute_tool(call, &cwd, timeout_s, &stop);
+                let _ = on_event.send(ChatEvent::Running { command: None });
+                if let Some(card) = outcome.card {
+                    persist(card.clone());
+                    let _ = on_event.send(ChatEvent::Message { message: card });
+                }
+                history.push(json!({ "role": "user",
+                    "content": format!("[tool result] {label}\n{}", truncate(&outcome.result, 12000)) }));
             }
-        };
-        let feed = |bytes: &[u8], reply: &mut String, pending: &mut String| {
-            pending.push_str(&String::from_utf8_lossy(bytes));
-            while let Some(i) = pending.find('\n') {
-                let line: String = pending.drain(..=i).collect();
-                handle_line(line.trim(), reply);
-            }
-        };
-        if chunked {
-            let mut r = &mut reply;
-            let mut p = &mut pending;
-            let stop_ref = &stop;
-            let _ = read_chunked(&mut reader, &mut |bytes| {
-                if !stop_ref.load(Ordering::SeqCst) {
-                    feed(bytes, &mut r, &mut p);
-                }
-            });
-        } else {
-            let mut limited = reader.take(len.unwrap_or(u64::MAX));
-            let mut buf = [0u8; 8192];
-            loop {
-                if stop.load(Ordering::SeqCst) { break; }
-                match limited.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => feed(&buf[..n], &mut reply, &mut pending),
-                }
+            if round == max_steps - 1 {
+                error = Some(format!("Stopped after {max_steps} tool steps (Settings → Agent & model → max steps)."));
             }
         }
-        if !pending.trim().is_empty() && !stop.load(Ordering::SeqCst) {
-            handle_line(pending.trim(), &mut reply);
+
+        if !final_reply.is_empty() {
+            let msg = json!({ "role": "ai", "text": final_reply });
+            persist(msg.clone());
+            let _ = on_event.send(ChatEvent::Message { message: msg });
+        } else if error.is_none() && !stop.load(Ordering::SeqCst) {
+            error = Some(format!("Ollama returned no reply. Is model {model} pulled?"));
         }
-        if reply.is_empty() && !stop.load(Ordering::SeqCst) {
-            finish("", Some(format!("Ollama returned no reply. Is model {model} pulled?")));
-        } else {
-            finish(&reply.clone(), None);
+        if let Some(message) = error {
+            let _ = on_event.send(ChatEvent::Error { message });
         }
+        let _ = on_event.send(ChatEvent::Done);
+        stops.lock().unwrap().remove(&chat_id);
     });
     Ok(())
 }
@@ -325,11 +753,13 @@ pub fn chat_stop(state: State<'_, AppState>, chat_id: String) -> bool {
     }
 }
 
-/// No approval events are emitted yet (agent tool loop is dev4); accept the
-/// decision so the UI card flow never errors.
+/// Approval card decision: wakes the agent loop waiting on this tool id.
+/// `remember` (Always run) auto-approves that tool kind for the session.
 #[tauri::command]
-pub fn tool_decide(id: String, decision: String, remember: Option<bool>) {
-    let _ = (id, decision, remember);
+pub fn tool_decide(state: State<'_, AppState>, id: String, decision: String, remember: Option<bool>) {
+    if let Some(tx) = state.tool_decisions.lock().unwrap().remove(&id) {
+        let _ = tx.send((decision == "approve", remember.unwrap_or(false)));
+    }
 }
 
 // ------------------------------------------------------------------ git/files
@@ -438,6 +868,10 @@ pub fn auto_set(state: State<'_, AppState>, mode: String) -> Result<AutoSettings
 }
 
 pub type ChatStops = Arc<std::sync::Mutex<HashMap<String, Arc<AtomicBool>>>>;
+/// Pending approval cards: tool id -> (approved, remember) sender.
+pub type ToolDecisions = Arc<std::sync::Mutex<HashMap<String, Sender<(bool, bool)>>>>;
+/// Tool kinds the user chose "Always run" for this session.
+pub type ToolRemembered = Arc<std::sync::Mutex<std::collections::HashSet<String>>>;
 
 #[cfg(test)]
 mod tests {
@@ -460,5 +894,52 @@ mod tests {
         let c = normalize(c);
         assert_eq!(c.created_at, 1);
         assert_eq!(c.messages[0]["text"], "hi");
+    }
+
+    #[test]
+    fn parses_fenced_tool_json() {
+        let calls = parse_tool_calls("```tool\n{\"name\":\"run_command\",\"command\":\"ls ~/Documents/*.blend\"}\n```", &[]);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "run_command");
+        assert_eq!(calls[0].args["command"], "ls ~/Documents/*.blend");
+    }
+
+    #[test]
+    fn parses_plain_bash_block_as_command() {
+        let reply = "Run this:\n```bash\ncd ~/Documents\nls -a *.blend\n```";
+        let calls = parse_tool_calls(reply, &[]);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].args["command"], "cd ~/Documents\nls -a *.blend");
+        assert_eq!(visible_text(reply), "Run this:");
+    }
+
+    #[test]
+    fn parses_native_tool_calls() {
+        let native = vec![json!({"function":{"name":"file_list","arguments":{"path":"Documents"}}})];
+        let calls = parse_tool_calls("", &native);
+        assert_eq!(calls[0].name, "file_list");
+        assert_eq!(calls[0].args["path"], "Documents");
+    }
+
+    #[test]
+    fn plain_reply_has_no_calls() {
+        assert!(parse_tool_calls("Hello! How can I help?", &[]).is_empty());
+    }
+
+    #[test]
+    fn safe_path_blocks_secrets_and_escape() {
+        let cwd = Path::new("/home/sam");
+        assert!(safe_path(cwd, ".env").is_err());
+        assert!(safe_path(cwd, "../../etc/passwd").is_err());
+        assert!(safe_path(cwd, "Documents/a.blend").is_ok());
+    }
+
+    #[test]
+    fn shell_executes_and_captures() {
+        let stop = AtomicBool::new(false);
+        let out = run_shell("echo hello-pt", Path::new("/tmp"), 10, &stop);
+        assert!(out.result.contains("exit code: 0"));
+        assert!(out.result.contains("hello-pt"));
+        assert_eq!(out.card.unwrap()["role"], "cmd");
     }
 }
