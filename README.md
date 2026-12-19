@@ -4,6 +4,8 @@
 
 # Portal Terminal
 
+> **Status: Active development — main focus.** Portal Terminal is the current priority and receives frequent updates.
+
 Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. It has a local Ollama chat (Hermes 3) beside the terminal, with first-open setup that installs Ollama and pulls the model for you.
 
 **[Download v0.4.4](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.4)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
