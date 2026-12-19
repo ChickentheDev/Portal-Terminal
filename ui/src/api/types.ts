@@ -236,7 +236,7 @@ export interface FileEntry {
 }
 
 /** Ask-first (default) vs auto-run. */
-export type AutoMode = 'ask' | 'auto';
+export type AutoMode = 'ask' | 'approve' | 'full';
 export interface AutoSettings { mode: AutoMode }
 
 /** One saved terminal tab in `session.json` (split partners are never saved). */

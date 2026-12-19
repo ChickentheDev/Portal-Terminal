@@ -229,7 +229,7 @@ const AUTO_KEY = 'portal.mock.auto';
 function readAuto(): AutoSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(AUTO_KEY) || 'null');
-    if (raw && raw.mode === 'auto') return { mode: 'auto' };
+    if (raw && ['ask','approve','full'].includes(raw.mode)) return { mode: raw.mode };
   } catch { /* ignore */ }
   return { mode: 'ask' };
 }
@@ -239,7 +239,7 @@ export function mockAutoGet(): Promise<AutoSettings> {
 }
 
 export function mockAutoSet(mode: AutoMode): Promise<AutoSettings> {
-  const next: AutoSettings = { mode: mode === 'auto' ? 'auto' : 'ask' };
+  const next: AutoSettings = { mode };
   localStorage.setItem(AUTO_KEY, JSON.stringify(next));
   return Promise.resolve(next);
 }

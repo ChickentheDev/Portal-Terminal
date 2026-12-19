@@ -495,6 +495,35 @@ fn needs_approval(call: &ToolCall) -> bool {
     matches!(call.name.as_str(), "run_command" | "file_write" | "file_edit")
 }
 
+/// Destructive / network / privilege patterns that always ask in
+/// "Approve for me" mode.
+pub fn is_unsafe(call: &ToolCall) -> bool {
+    match call.name.as_str() {
+        "file_write" | "file_edit" => true,
+        "run_command" => {
+            let cmd = call.args.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
+            const BAD: &[&str] = &["sudo", "rm ", "rm-", "rmdir", "mv ", "dd ", "mkfs", "shutdown",
+                "reboot", "kill", "chmod", "chown", "curl", "wget", "ssh ", "scp ", "nc ", "netcat",
+                "ftp", "| sh", "|sh", "| bash", "eval ", "exec ", "> /", "truncate", "diskutil",
+                "launchctl", "systemctl", "brew install", "apt", "pip install", "npm install -g"];
+            BAD.iter().any(|b| cmd.contains(b)) || cmd.trim_start().starts_with("rm")
+        }
+        _ => false,
+    }
+}
+
+/// Access modes: "ask" (approve every command/edit), "approve" (Approve
+/// for me: auto-run safe, ask on unsafe), "full" (Full-Access: never ask).
+/// Legacy "auto" maps to "full".
+pub fn mode_needs_approval(mode: &str, call: &ToolCall) -> bool {
+    if !needs_approval(call) { return false; }
+    match mode {
+        "full" | "auto" => false,
+        "approve" => is_unsafe(call),
+        _ => true,
+    }
+}
+
 /// One Ollama /api/chat round. Streams visible text deltas (tool fences are
 /// held back so the user never sees raw tool JSON), returns full reply +
 /// native tool_calls.
@@ -597,7 +626,11 @@ pub fn chat_send(
     let mut user_text = text.clone();
     if let Some(atts) = &attachments {
         for a in atts {
-            user_text.push_str(&format!("\n[attachment: {}]", a.name));
+            match &a.data {
+                Some(data) if !data.is_empty() => user_text.push_str(&format!(
+                    "\n[attachment: {}]\n```\n{}\n```", a.name, truncate(data, 30000))),
+                _ => user_text.push_str(&format!("\n[attachment: {}]", a.name)),
+            }
         }
     }
     chat.messages.push(json!({ "role": "user", "text": text }));
@@ -670,7 +703,7 @@ pub fn chat_send(
                     "run_command" => call.args.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
                     _ => format!("{} {}", call.name, call.args.get("path").and_then(|v| v.as_str()).unwrap_or_default()),
                 };
-                let approved = if !needs_approval(call) || auto_mode == "auto"
+                let approved = if !mode_needs_approval(&auto_mode, call)
                     || remembered.lock().unwrap().contains(&call.name) {
                     true
                 } else {
@@ -855,12 +888,12 @@ pub struct AutoSettings {
 pub fn auto_get(state: State<'_, AppState>) -> AutoSettings {
     let s = state.settings.lock().unwrap();
     let mode = s.extra.get("autoMode").and_then(|v| v.as_str()).unwrap_or("ask");
-    AutoSettings { mode: if mode == "auto" { "auto".into() } else { "ask".into() } }
+    AutoSettings { mode: match mode { "approve" => "approve".into(), "full" | "auto" => "full".into(), _ => "ask".into() } }
 }
 
 #[tauri::command]
 pub fn auto_set(state: State<'_, AppState>, mode: String) -> Result<AutoSettings, String> {
-    let mode = if mode == "auto" { "auto" } else { "ask" };
+    let mode = match mode.as_str() { "approve" => "approve", "full" | "auto" => "full", _ => "ask" };
     let mut s = state.settings.lock().unwrap();
     s.extra.insert("autoMode".into(), json!(mode));
     s.save(&portal_core::paths::settings_file()).map_err(|e| e.to_string())?;
@@ -932,6 +965,18 @@ mod tests {
         assert!(safe_path(cwd, ".env").is_err());
         assert!(safe_path(cwd, "../../etc/passwd").is_err());
         assert!(safe_path(cwd, "Documents/a.blend").is_ok());
+    }
+
+    #[test]
+    fn access_modes_gate_approval() {
+        let safe = ToolCall { name: "run_command".into(), args: json!({"command":"ls ~/Documents"}) };
+        let bad = ToolCall { name: "run_command".into(), args: json!({"command":"sudo rm -rf /tmp/x"}) };
+        let net = ToolCall { name: "run_command".into(), args: json!({"command":"curl https://example.com"}) };
+        assert!(mode_needs_approval("ask", &safe));
+        assert!(!mode_needs_approval("approve", &safe));
+        assert!(mode_needs_approval("approve", &bad));
+        assert!(mode_needs_approval("approve", &net));
+        assert!(!mode_needs_approval("full", &bad));
     }
 
     #[test]

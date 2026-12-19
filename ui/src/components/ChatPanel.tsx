@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel } from '../glass';
 import { useUi } from './uiContext';
 import type { ChatMsg, Decision } from './preview';
-import type { Snippet } from '../api';
+import type { AutoMode, ChatAttachment, Snippet } from '../api';
 import { ChatCard } from './ChatCards';
 import { corner } from './corners';
 
@@ -28,7 +28,12 @@ interface Props {
   working: boolean;
   draft: string;
   setDraft: (s: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  accessMode: AutoMode;
+  onAccessMode: (m: AutoMode) => void;
+  model: string;
+  models: string[];
+  onModel: (m: string) => void;
   onStop: () => void;
   onSendToTerminal: (cmd: string) => void;
   onDecide: (id: number, d: Exclude<Decision, 'pending'>) => void;
@@ -46,7 +51,24 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
     const t = ta.current; if (!t) return;
     t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`;
   }, [p.draft]);
-  const send = () => { const t = p.draft.trim(); if (t && !p.working) p.onSend(t); };
+  const [atts, setAtts] = useState<ChatAttachment[]>([]);
+  const [menu, setMenu] = useState<'access' | 'model' | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const send = () => { const t = p.draft.trim(); if ((t || atts.length) && !p.working) { p.onSend(t || 'Look at the attached file(s).', atts); setAtts([]); } };
+  const addFiles = async (files: FileList | null) => {
+    if (!files) return;
+    const next: ChatAttachment[] = [];
+    for (const f of Array.from(files).slice(0, 8)) {
+      const text = await f.text().catch(() => '');
+      next.push({ name: f.name, mime: f.type, data: text.slice(0, 30000) });
+    }
+    setAtts((a) => [...a, ...next]);
+  };
+  const ACCESS: { id: AutoMode; label: string; desc: string }[] = [
+    { id: 'ask', label: 'Ask for approval', desc: 'Ask before every command, edit, or internet access' },
+    { id: 'approve', label: 'Approve for me', desc: 'Auto-run safe actions, ask only on unsafe ones' },
+    { id: 'full', label: 'Full-Access', desc: 'Unrestricted, never asks' },
+  ];
   // Slash popup (v0.3.9): opens while the draft is a lone "/word".
   const slashQ = /^\/([\w-]*)$/.exec(p.draft)?.[1];
   const items = useMemo(() => slashQ == null ? [] : [
@@ -86,6 +108,11 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
           </GlassPanel>
         )}
         <GlassPanel className="pt-composer" focusRing radius={corner('xl')} tint="rgba(255,255,255,0.05)" strength={0.9} bezel={12} order={2} shadow={0.25}>
+          {atts.length > 0 && (
+            <div className="pt-atts">{atts.map((a, i) => (
+              <span key={i} className="pt-att">{a.name}<button aria-label={`Remove ${a.name}`} onClick={() => setAtts(atts.filter((_, j) => j !== i))}>×</button></span>
+            ))}</div>
+          )}
           <textarea ref={(el) => { ta.current = el; if (typeof inputRef === 'function') inputRef(el); else if (inputRef) inputRef.current = el; }}
             rows={1} placeholder={p.working ? 'Working… press Stop to interrupt' : 'Ask for something to be done'} spellCheck value={p.draft}
             onChange={(e) => p.setDraft(e.target.value)}
@@ -98,6 +125,44 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             }} aria-label="Message" aria-autocomplete="list" aria-expanded={popup} />
+          <div className="pt-composer-bar">
+            <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
+            <button className="pt-bar-btn" aria-label="Attach files" title="Attach files" onClick={() => fileRef.current?.click()}>+</button>
+            <div className="pt-menu-wrap">
+              <button className={`pt-access ${p.accessMode}`} aria-haspopup="menu" aria-expanded={menu === 'access'}
+                onClick={() => setMenu(menu === 'access' ? null : 'access')}>
+                <span className="pt-access-dot" />{ACCESS.find((a) => a.id === p.accessMode)?.label} ▾
+              </button>
+              {menu === 'access' && (
+                <GlassPanel className="pt-menu" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={6} shadow={0.45} role="menu" aria-label="Access mode">
+                  {ACCESS.map((a) => (
+                    <button key={a.id} role="menuitemradio" aria-checked={p.accessMode === a.id}
+                      className={`pt-menu-item ${p.accessMode === a.id ? 'sel' : ''}`}
+                      onClick={() => { p.onAccessMode(a.id); setMenu(null); }}>
+                      <span className="pt-menu-label">{a.label}{p.accessMode === a.id ? ' ✓' : ''}</span>
+                      <span className="pt-menu-desc">{a.desc}</span>
+                    </button>
+                  ))}
+                </GlassPanel>
+              )}
+            </div>
+            <div className="pt-bar-spacer" />
+            <div className="pt-menu-wrap">
+              <button className="pt-model-btn" aria-haspopup="menu" aria-expanded={menu === 'model'}
+                onClick={() => setMenu(menu === 'model' ? null : 'model')}>{p.model} ▾</button>
+              {menu === 'model' && (
+                <GlassPanel className="pt-menu right" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={6} shadow={0.45} role="menu" aria-label="Model">
+                  {(p.models.length ? p.models : [p.model]).map((m) => (
+                    <button key={m} role="menuitemradio" aria-checked={p.model === m}
+                      className={`pt-menu-item ${p.model === m ? 'sel' : ''}`}
+                      onClick={() => { p.onModel(m); setMenu(null); }}>
+                      <span className="pt-menu-label">{m}{p.model === m ? ' ✓' : ''}</span>
+                    </button>
+                  ))}
+                </GlassPanel>
+              )}
+            </div>
+          </div>
           <GlassPanel as="button" className={`pt-send ${p.working ? 'stop' : ''}`} radius={corner('pill')} interactive order={3} tint={ui.solidTint} strength={0.6} bezel={8} shadow={0.25}
             onClick={p.working ? p.onStop : send} aria-label={p.working ? 'Stop' : 'Send'} title={p.working ? 'Stop' : 'Send'}>
             {p.working

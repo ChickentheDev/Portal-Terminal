@@ -4,7 +4,7 @@
 // settings_get, app_info. Chats/agent/approvals/git run on the mock in chatApi.ts until dev2-dev4,
 // file tree + git (dev3). Settings save through Greg's settings_set (mock: localStorage).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
+import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type AutoMode, type ChatAttachment, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, ollamaStatus, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
 import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/xterm';
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
@@ -399,7 +399,9 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [draft, setDraft] = useState('');
   const [working, setWorking] = useState(false);
   const [title, setTitleRaw] = useState('New chat');
-  const [auto, setAuto] = useState(false); // backend auto_get/auto_set; never auto-approves a card
+  const [accessMode, setAccessMode] = useState<AutoMode>('ask');
+  const [models, setModels] = useState<string[]>([]);
+  const auto = accessMode === 'full';
   const [git, setGit] = useState<GitStatus | null>(null);
   const [treeKey, setTreeKey] = useState(0);
   const msgSeq = useRef(1000);
@@ -425,10 +427,13 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     chatsList().then((l) => { setChats(l); if (props.initialChat && l.some((c) => c.id === props.initialChat)) void openChat(props.initialChat); }).catch(() => {});
-    autoGet().then((a) => setAuto(a.mode === 'auto')).catch(() => {});
+    autoGet().then((a) => setAccessMode(a.mode)).catch(() => {});
+    ollamaStatus().then((st) => setModels(st.models)).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(refreshGit, [refreshGit]);
-  const toggleAuto = () => { const next = auto ? 'ask' : 'auto'; autoSet({ mode: next }).then((a) => setAuto(a.mode === 'auto')).catch(() => flash('Auto-run needs the backend (dev4)')); };
+  const changeAccess = (mode: AutoMode) => { setAccessMode(mode); autoSet({ mode }).then((a) => setAccessMode(a.mode)).catch(() => flash('Access mode needs the backend')); };
+  const toggleAuto = () => changeAccess(auto ? 'ask' : 'full');
+  const changeModel = (model: string) => props.setSettings({ ...settings, model });
   const setTitle = (t: string) => { setTitleRaw(t); if (chatIdRef.current) void chatsRename({ chatId: chatIdRef.current, title: t }).then(refreshChats).catch(() => {}); };
   const renameChat = (id: string, t: string) => { if (id === chatIdRef.current) setTitleRaw(t); void chatsRename({ chatId: id, title: t }).then(refreshChats).catch(() => {}); };
   const onChatEvent = (e: ChatEvent) => {
@@ -440,7 +445,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     if (e.type === 'error') setWorking(false);
     if (e.type === 'done') { setWorking(false); refreshChats(); refreshFiles(); }
   };
-  const send = async (text: string) => {
+  const send = async (text: string, attachments?: ChatAttachment[]) => {
     setMessages((m) => [...m, { id: msgSeq.current++, role: 'user', text }]);
     setDraft(''); setWorking(true);
     try {
@@ -448,7 +453,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
       if (!id) { const c = await chatsCreate(text.slice(0, 40)); id = c.id; chatIdRef.current = id; setChatId(id); setTitleRaw(c.title); refreshChats(); }
       else if (title === 'New chat') setTitle(text.slice(0, 40));
       const turnChat = id; // events of a turn that belongs to a chat we have since left must not land in the open one
-      chatSend({ chatId: id, text }).onmessage = (e) => { if (chatIdRef.current === turnChat) onChatEvent(e); else if (e.type === 'done') refreshChats(); };
+      chatSend({ chatId: id, text, attachments }).onmessage = (e) => { if (chatIdRef.current === turnChat) onChatEvent(e); else if (e.type === 'done') refreshChats(); };
     } catch (err) { onChatEvent({ type: 'error', message: String(err) }); }
   };
   const stop = () => { if (chatIdRef.current) void chatStop({ chatId: chatIdRef.current }).catch(() => {}); setWorking(false); }; // streamId stays: backend sends partial reply as final message, reducer replaces placeholder, done clears it
@@ -560,7 +565,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     { label: 'Pull current agent model', note: 'dev4', run: () => flash('Model pulls arrive in dev4') },
     { label: 'Draft changelog entry from diff', keywords: 'git changelog', note: 'dev4', run: () => flash('Slash commands arrive in dev3/dev4') },
     { label: 'Summarize a PR…', keywords: 'git pr pull request', note: 'dev4', run: () => { setDraft('/pr '); setTimeout(() => inputRef.current?.focus(), 30); } },
-    { label: 'Toggle auto-run', run: () => setAuto((a) => !a) },
+    { label: 'Toggle Full-Access', run: () => toggleAuto() },
     { label: 'Focus chat input', run: () => { setViewRaw((v) => (v === 'term' ? 'split' : v)); setTimeout(() => inputRef.current?.focus(), 30); } },
     { label: 'Focus search', run: () => { setSidebar(true); setTimeout(() => (document.querySelector('.pt-search') as HTMLInputElement | null)?.focus(), 60); } },
   ];
@@ -638,7 +643,8 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
             <div className="pt-chat-wrap" style={{ [axis]: chatH, [sideBySide ? 'marginLeft' : 'marginBottom']: termHS > 1 && chatH > 1 ? GAP : 0 }}>
               {chatH > 4 && (
                 <ChatPanel ref={inputRef} messages={messages} working={working} draft={draft} setDraft={setDraft} onSend={send} onStop={stop}
-                  onSendToTerminal={sendToTerminal} onDecide={decide} snippets={settings.snippets ?? []} reveal={chatReveal} />
+                  onSendToTerminal={sendToTerminal} onDecide={decide} snippets={settings.snippets ?? []} reveal={chatReveal}
+                  accessMode={accessMode} onAccessMode={changeAccess} model={settings.model} models={models} onModel={changeModel} />
               )}
             </div>
             <div className="pt-term-wrap" style={{ [axis]: termHS }}>

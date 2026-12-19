@@ -105,7 +105,24 @@
 .pt-suggest { width: min(400px, 100%); padding: 10px 14px; text-align: left; color: var(--pt-fg2) !important; font-size: 14px; }
 .pt-suggest:hover { color: var(--pt-fg) !important; }
 .pt-composer-wrap { padding: 6px max(12px, calc((100% - 700px) / 2)) 10px; flex: none; }
-.pt-composer { display: flex; align-items: flex-end; gap: 8px; padding: 7px 7px 7px 13px; }
+.pt-composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 7px 7px 7px 13px; }
+.pt-composer textarea { flex-basis: 100%; }
+.pt-composer-bar { display: flex; align-items: center; gap: 8px; flex: 1; }
+.pt-bar-spacer { flex: 1; }
+.pt-bar-btn { width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--pt-border, rgba(255,255,255,.18)); background: rgba(255,255,255,.06); color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.pt-access, .pt-model-btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: inherit; padding: 5px 12px; font-size: 12.5px; cursor: pointer; }
+.pt-access-dot { width: 8px; height: 8px; border-radius: 999px; background: #ffb26b; }
+.pt-access.approve .pt-access-dot { background: #ffd166; }
+.pt-access.full .pt-access-dot { background: #ff5d5d; }
+.pt-menu-wrap { position: relative; }
+.pt-menu { position: absolute; bottom: calc(100% + 8px); left: 0; min-width: 280px; padding: 6px; display: flex; flex-direction: column; z-index: 20; }
+.pt-menu.right { left: auto; right: 0; min-width: 200px; }
+.pt-menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; color: inherit; padding: 8px 10px; border-radius: 10px; cursor: pointer; font-size: 13px; }
+.pt-menu-item:hover, .pt-menu-item.sel { background: rgba(255,255,255,.08); }
+.pt-menu-desc { font-size: 11.5px; color: var(--pt-fg3); }
+.pt-atts { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.pt-att { display: inline-flex; gap: 6px; align-items: center; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.pt-att button { background: none; border: 0; color: inherit; cursor: pointer; }
 .pt-composer textarea { flex: 1; resize: none; background: none; border: 0; outline: none; padding: 5px 0; font-size: 14px; line-height: 1.45; max-height: 180px; }
 .pt-composer textarea::placeholder { color: var(--pt-fg3); }
 .pt-send { width: 30px; height: 30px; color: var(--on-accent) !important; display: inline-flex; align-items: center; justify-content: center; flex: none; }
