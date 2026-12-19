@@ -2,6 +2,7 @@
 // this file only adapts it to typed Tauri commands and channels.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chat;
 mod commands;
 mod ollama_setup;
 
@@ -17,6 +18,8 @@ pub struct AppState {
     pub last_session: Mutex<Option<portal_core::session::SessionState>>,
     /// Cancel flag for a running first-run Ollama setup (ollama_setup.rs).
     pub ollama_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Stop flags for running chat turns, by chat id (chat.rs).
+    pub chat_stops: chat::ChatStops,
 }
 
 /// Bundled `shell-integration/` (resource dir), else the repo copy in dev.
@@ -66,7 +69,7 @@ fn main() {
             install_signal_handler(app.handle().clone(), pty_for_signals);
             let settings = portal_core::settings::Settings::load(&portal_core::paths::settings_file());
             let integration_dir = find_integration_dir(app);
-            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None), ollama_cancel: Default::default() });
+            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None), ollama_cancel: Default::default(), chat_stops: Default::default() });
             Ok(())
         })
         // A webview reload (or navigation) drops every JS Channel; the old PTYs
@@ -110,6 +113,18 @@ fn main() {
             ollama_setup::ollama_start,
             ollama_setup::ollama_setup_run,
             ollama_setup::ollama_setup_cancel,
+            chat::chats_list,
+            chat::chats_create,
+            chat::chats_get,
+            chat::chats_rename,
+            chat::chats_delete,
+            chat::chat_send,
+            chat::chat_stop,
+            chat::tool_decide,
+            chat::git_status,
+            chat::files_list,
+            chat::auto_get,
+            chat::auto_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

@@ -89,7 +89,7 @@ pub fn parse_host(raw: &str) -> (String, u16, bool) {
 
 // ---------------------------------------------------------------- tiny HTTP
 
-fn http_request(host: &str, port: u16, method: &str, path: &str, body: Option<&str>,
+pub(crate) fn http_request(host: &str, port: u16, method: &str, path: &str, body: Option<&str>,
                 timeout: Duration) -> std::io::Result<TcpStream> {
     let addr = format!("{host}:{port}");
     let sock: std::net::SocketAddr = addr.parse()
@@ -108,7 +108,7 @@ fn http_request(host: &str, port: u16, method: &str, path: &str, body: Option<&s
 }
 
 /// Read status line + headers; returns (status, chunked, content_length).
-fn read_headers(reader: &mut BufReader<TcpStream>) -> std::io::Result<(u16, bool, Option<u64>)> {
+pub(crate) fn read_headers(reader: &mut BufReader<TcpStream>) -> std::io::Result<(u16, bool, Option<u64>)> {
     let mut line = String::new();
     reader.read_line(&mut line)?;
     let status: u16 = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -140,7 +140,7 @@ fn http_get_json(host: &str, port: u16, path: &str) -> Option<serde_json::Value>
 }
 
 /// Decode HTTP chunked transfer encoding, feeding payload bytes to `sink`.
-fn read_chunked(reader: &mut BufReader<TcpStream>, sink: &mut dyn FnMut(&[u8])) -> std::io::Result<()> {
+pub(crate) fn read_chunked(reader: &mut BufReader<TcpStream>, sink: &mut dyn FnMut(&[u8])) -> std::io::Result<()> {
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line)? == 0 { return Ok(()); }

@@ -45,7 +45,7 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
     const r = await checkForUpdate();
     if (r.status === 'available') setUpd({ msg: `Version ${r.update.version} is available (you have ${r.update.currentVersion}).`, update: r.update });
     else if (r.status === 'current') setUpd({ msg: 'You are on the latest version.' });
-    else setUpd({ msg: `Could not check for updates: ${r.reason}` });
+    else setUpd({ msg: r.reason });
   };
   const installUpd = async () => {
     if (!upd.update) return;

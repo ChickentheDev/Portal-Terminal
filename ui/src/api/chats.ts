@@ -1,6 +1,5 @@
-// Wrappers for planned dev3/dev4 commands. Rust is not wired yet; inside the
-// app these invokes will fail until those milestones, so the UI should keep
-// its own stubs until then. Outside Tauri, the in-memory mocks in mock.ts run.
+// Wrappers for chat/git/auto commands (src-tauri/src/chat.rs).
+// Outside Tauri, the in-memory mocks in mock.ts run.
 import { Channel, inTauri, invoke } from './transport';
 import {
   mockAutoGet, mockAutoSet, mockChatSend, mockChatStop, mockChatsCreate,

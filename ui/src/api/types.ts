@@ -125,7 +125,7 @@ export interface Commands {
   ollama_setup_run: [{ reinstall: boolean; repull: boolean; onEvent: unknown }, void];
   ollama_setup_cancel: [Record<string, never>, void];
 
-  // ---- planned (types + UI mocks only; Rust in dev3/dev4) ----
+  // ---- chat/git/files/auto (src-tauri/src/chat.rs) ----
   chats_list: [Record<string, never>, ChatSummary[]];
   chats_create: [{ title?: string }, ChatSummary];
   chats_get: [{ chatId: ChatId }, Chat];
@@ -144,7 +144,7 @@ export interface Commands {
 }
 
 // ---------------------------------------------------------------------------
-// Planned dev3/dev4 types (no Rust yet). Shapes Brad can mock against.
+// Chat/git/files/auto types (Rust: src-tauri/src/chat.rs).
 // ---------------------------------------------------------------------------
 
 /** Chat id (stable string, e.g. a UUID or `chat-<n>`). */

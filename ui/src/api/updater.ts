@@ -45,6 +45,13 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
     };
   } catch (e) {
     // No latest.json yet, unsigned release, offline, dev build: all land here.
-    return { status: 'unavailable', reason: e instanceof Error ? e.message : String(e) };
+    // Fail soft with a friendly line — never surface the raw plugin error.
+    const raw = e instanceof Error ? e.message : String(e);
+    const reason = /valid release JSON|404|not found/i.test(raw)
+      ? 'No update feed published yet — you are on the latest build we can check.'
+      : /network|fetch|dns|connect|timed? ?out/i.test(raw)
+        ? 'Could not reach the update feed — check your connection and try again.'
+        : 'Update check is unavailable in this build.';
+    return { status: 'unavailable', reason };
   }
 }

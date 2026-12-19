@@ -1,4 +1,4 @@
-// Wrappers for planned dev3 file-tree commands. Rust is not wired yet.
+// File-tree wrapper (src-tauri/src/chat.rs `files_list`).
 // `files_list` is lazy: one directory level per call; expand a dir by passing its path.
 import { inTauri, invoke } from './transport';
 import { mockFilesList } from './mock';
