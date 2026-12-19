@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.5 — 2026-12-19
 
 ### Added
 - **Hotfix channel — UI fixes without a new version (Sam, 2026-12-19):** on launch the app checks `hotfix.json` on GitHub main; a newer hotfix id downloads its UI bundle, verifies sha256, and stores it — a toast offers Apply now (reload) or it applies on next restart, with a one-time "Hotfix applied" toast. Bundle loads via a `hotfix://` protocol (CSP stays strict). Publish with `node tools/publish-hotfix.mjs bundle.js "notes"` + push (docs/hotfixes.md). Honest limit, stated in Settings: hotfixes are JS/CSS in the webview — Rust/native fixes still need a release.

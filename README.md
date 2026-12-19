@@ -1,33 +1,31 @@
 <p align="center">
-  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.4: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
+  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.5: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
 </p>
 
 # Portal Terminal
 
-> **Status: Active development — main focus.** Portal Terminal is the current priority and receives frequent updates.
-
 Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. It has a local Ollama chat (Hermes 3) beside the terminal, with first-open setup that installs Ollama and pulls the model for you.
 
-**[Download v0.4.4](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.4)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
+**[Download v0.4.5](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
-> **Status:** v0.4.4 adds cloud providers (Claude, Gemini, Groq, ChatGPT API keys), Hugging Face GGUF model downloads, a cleaned-up Settings with an Advanced section, a two-row composer, and truly unrestricted Full-Access. Signed auto-update from v0.4.3 remains: a banner on the main screen at launch auto-downloads and installs new releases; quit and relaunch to apply.
+> **Status:** v0.4.5 adds a hotfix channel so UI fixes auto-apply on launch without a new version, fixes Pull model to pull the model you typed, and makes the model selector dropdown opaque. Signed auto-update remains: a banner on the main screen at launch auto-downloads and installs new releases; quit and relaunch to apply.
 
 ## Install
 
-Pick the package for your system from the [v0.4.4 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.4).
+Pick the package for your system from the [v0.4.5 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5).
 
 | Platform | File | Status |
 |---|---|---|
-| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.4_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.4/Portal.Terminal_0.4.4_amd64.deb) | Tested on Linux |
-| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.4-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.4/Portal.Terminal-0.4.4-1.x86_64.rpm) | Built by CI, install not yet tested |
-| Any Linux (x86_64) | [`Portal.Terminal_0.4.4_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.4/Portal.Terminal_0.4.4_amd64.AppImage) | Built by CI, not yet tested |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.4_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.4/Portal.Terminal_0.4.4_aarch64.dmg) | Tested on Mac |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.4_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.4/Portal.Terminal_0.4.4_aarch64.app.zip) | Tested on Mac |
+| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.5_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_amd64.deb) | Tested on Linux |
+| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.5-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal-0.4.5-1.x86_64.rpm) | Built by CI, install not yet tested |
+| Any Linux (x86_64) | [`Portal.Terminal_0.4.5_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_amd64.AppImage) | Built by CI, not yet tested |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.5_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_aarch64.dmg) | Tested on Mac |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.5_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_aarch64.app.zip) | Tested on Mac |
 
 **Debian or Ubuntu**
 
 ```bash
-sudo apt install ./Portal.Terminal_0.4.4_amd64.deb
+sudo apt install ./Portal.Terminal_0.4.5_amd64.deb
 ```
 
 The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
@@ -35,14 +33,14 @@ The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
 **Fedora and other RPM distros**
 
 ```bash
-sudo dnf install ./Portal.Terminal-0.4.4-1.x86_64.rpm
+sudo dnf install ./Portal.Terminal-0.4.5-1.x86_64.rpm
 ```
 
 **AppImage**
 
 ```bash
-chmod +x Portal.Terminal_0.4.4_amd64.AppImage
-./Portal.Terminal_0.4.4_amd64.AppImage
+chmod +x Portal.Terminal_0.4.5_amd64.AppImage
+./Portal.Terminal_0.4.5_amd64.AppImage
 ```
 
 **macOS (Apple Silicon only)**
@@ -51,9 +49,15 @@ The macOS builds are **ad-hoc signed**, not signed with an Apple Developer ID an
 
 If that does not work, run `xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"` in Terminal.
 
-Checksums for each asset are listed on the [v0.4.4 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.4).
+Checksums for each asset are listed on the [v0.4.5 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5).
 
-## What is new in v0.4.4
+## What is new in v0.4.5
+
+- **Hotfix channel:** UI fixes now auto-apply on launch without issuing a new version — the app checks `hotfix.json` on GitHub, verifies the bundle, and offers Apply now or applies on next restart. Rust/native fixes still ship as releases.
+- **Pull model fixed:** Settings → Agent model → **Pull model** pulls the model you typed (inline progress + cancel) instead of opening the Hermes install page, and sets it as the agent model.
+- **Dropdown fixed:** the model selector menu is opaque glass with sticky provider headers — home-screen text no longer shows through and overlaps model names.
+
+## What was new in v0.4.4
 
 - **Cloud API keys:** Claude, Gemini, Groq and ChatGPT keys in Settings → Agent & model, with grouped cloud models in the composer selector and streaming chat through the same agent tool loop.
 - **Hugging Face models:** search GGUF repos, download a quant with progress, and it imports into Ollama so it appears in the model selector.
