@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Update banner said "v1.0.0 is out" (Sam, 2026-12-19):** the GitHub fallback scanned the releases list and picked the highest semver, so an ancient Oct 11 pre-release mis-tagged `v1.0.0` (title v0.1.1) outranked v0.4.3 and Download opened that stale release. Signed feed is now authoritative when present — a successful signed check returning nothing newer reports current without consulting the list; the fallback runs only when the signed check throws. Fallback candidates must also be published after the installed version's own release, within a sane version jump (at most one major ahead), and full releases win over pre-releases (pre-releases notify only when no newer full release exists). Regression tests mock the old v1.0.0 tag alongside v0.4.3. Note: 0.4.2 builds carry the buggy fallback, so they need one manual v0.4.3 DMG install (or deletion of the stale v1.0.0 release); 0.4.3+ builds use the signed `latest.json` auto-install path.
+
 ## v0.4.3 — 2026-12-19
 
 ### Added

@@ -104,6 +104,39 @@ describe('checkGithubRelease fallback', () => {
     expect((await checkGithubRelease('0.4.2')).status).toBe('current');
   });
 
+  it('ignores the ancient mis-tagged v1.0.0 pre-release (Sam 0.4.2 banner)', async () => {
+    // Real list shape: Oct 11 pre-release tagged v1.0.0 (title v0.1.1)
+    // outranks v0.4.3 by raw semver. Date anchor + full-release
+    // preference must pick v0.4.3 for a 0.4.2 install.
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => [
+        { tag_name: 'v0.4.3', prerelease: false, published_at: '2026-12-19T10:20:00Z', body: '## Features\n- Banner', html_url: 'https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.3' },
+        { tag_name: 'v0.4.2', prerelease: false, published_at: '2026-12-19T10:05:00Z', body: '', html_url: '' },
+        { tag_name: 'v1.0.0', prerelease: true, published_at: '2026-10-11T00:00:00Z', body: '', html_url: 'https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v1.0.0' },
+      ],
+    })));
+    const r = await checkGithubRelease('0.4.2');
+    expect(r.status).toBe('available');
+    if (r.status === 'available') {
+      expect(r.update.version).toBe('0.4.3');
+      expect(r.update.releaseUrl).toContain('/v0.4.3');
+    }
+    // And on 0.4.3 itself the stale tag must not resurface.
+    expect((await checkGithubRelease('0.4.3')).status).toBe('current');
+  });
+
+  it('caps insane version jumps even when freshly published', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => [
+        { tag_name: 'v9.0.0', prerelease: false, published_at: '2026-12-20T00:00:00Z', body: '', html_url: '' },
+        { tag_name: 'v0.4.3', prerelease: false, published_at: '2026-12-19T10:20:00Z', body: '', html_url: '' },
+      ],
+    })));
+    expect((await checkGithubRelease('0.4.3')).status).toBe('current');
+  });
+
   it('fails soft offline', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect((await checkGithubRelease('0.4.0')).status).toBe('unavailable');
@@ -122,17 +155,16 @@ describe('checkForUpdate signed-feed short-circuit (Sam 0.4.0 -> v0.4.1)', () =>
     }],
   }));
 
-  it('falls back to GitHub when signed check returns null but v0.4.1 exists', async () => {
+  it('signed feed is authoritative: null means current, no GitHub fallback', async () => {
+    // latest.json is live on v0.4.3+; a successful signed check returning
+    // null must not fall through to the releases list, where the stale
+    // v1.0.0 pre-release was outranking real releases (Sam, 2026-12-19).
     vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
     signedCheck.mockResolvedValue(null);
-    vi.stubGlobal('fetch', githubLatest('v0.4.1'));
-    const r = await checkForUpdate();
-    expect(r.status).toBe('available');
-    if (r.status === 'available') {
-      expect(r.update.version).toBe('0.4.1');
-      expect(r.update.currentVersion).toBe('0.4.0');
-      expect(r.update.source).toBe('github');
-    }
+    const fetchSpy = githubLatest('v1.0.0');
+    vi.stubGlobal('fetch', fetchSpy);
+    expect((await checkForUpdate()).status).toBe('current');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('falls back to GitHub when signed check throws (latest.json 404)', async () => {

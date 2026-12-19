@@ -113,26 +113,54 @@ export async function openReleaseUrl(url: string): Promise<void> {
 }
 const openRelease = openReleaseUrl;
 
-interface GithubRelease { tag_name?: string; body?: string; html_url?: string; draft?: boolean; prerelease?: boolean }
+interface GithubRelease { tag_name?: string; body?: string; html_url?: string; draft?: boolean; prerelease?: boolean; published_at?: string; created_at?: string }
+
+/**
+ * Sane-jump cap: a fallback candidate more than one major ahead of the
+ * installed build is a mis-tag, not an update (the ancient Oct v1.0.0
+ * pre-release, title v0.1.1, outranked v0.4.3 by raw semver — Sam,
+ * 2026-12-19). One major up is allowed so a real v1.0.0 still notifies
+ * 0.x builds; the date + pre-release filters below kill the stale tag.
+ */
+export function isSaneJump(version: string, currentVersion: string): boolean {
+  const major = (v: string) => parseInt(v.replace(/^v/i, '').split('.')[0], 10) || 0;
+  return major(version) - major(currentVersion) <= 1;
+}
 
 /**
  * Fallback while latest.json is unpublished: newest GitHub release + notes.
- * Scans the releases list including pre-releases (drafts excluded) and picks
- * the highest version, so pre-release builds notify like full releases.
+ * Guards against stale/mis-tagged releases (v1.0.0 incident): candidates
+ * must be newer than the installed version, published AFTER the installed
+ * version's own release (tags predating it are ignored), and within a sane
+ * version jump. Full releases win; pre-releases only notify when no newer
+ * full release exists, so pre-release builds still notify like full ones.
  */
 export async function checkGithubRelease(currentVersion: string): Promise<UpdateCheck> {
   try {
     const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
     const list = await res.json() as GithubRelease[];
-    const candidates = (Array.isArray(list) ? list : [])
+    const all = (Array.isArray(list) ? list : [])
       .filter((r) => !r.draft && r.tag_name)
-      .map((r) => ({ rel: r, version: (r.tag_name ?? '').replace(/^v/i, '') }))
-      .filter((c) => c.version)
+      .map((r) => ({
+        rel: r,
+        version: (r.tag_name ?? '').replace(/^v/i, ''),
+        published: Date.parse(r.published_at ?? r.created_at ?? '') || null,
+      }))
+      .filter((c) => c.version);
+    if (!all.length) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
+    // Anchor: when the installed version itself was published. Anything
+    // tagged before that cannot be an update to it, whatever its number.
+    const anchor = all.find((c) => compareVersions(c.version, currentVersion) === 0)?.published ?? null;
+    const newer = all.filter((c) =>
+      compareVersions(c.version, currentVersion) > 0 &&
+      isSaneJump(c.version, currentVersion) &&
+      (anchor === null || c.published === null || c.published > anchor));
+    const full = newer.filter((c) => !c.rel.prerelease);
+    const pool = (full.length ? full : newer)
       .sort((a, b) => compareVersions(b.version, a.version));
-    if (!candidates.length) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
-    const { rel, version } = candidates[0];
-    if (compareVersions(version, currentVersion) <= 0) return { status: 'current' };
+    if (!pool.length) return { status: 'current' };
+    const { rel, version } = pool[0];
     const releaseUrl = rel.html_url || `${RELEASES_URL}/tag/v${version}`;
     return {
       status: 'available',
@@ -162,16 +190,14 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     const u = await check();
-    // Null only means the signed feed offered nothing — while latest.json is
-    // dormant (or stale), a newer GitHub release can still exist. Fall
-    // through to the Releases API instead of reporting "current" blind;
-    // that short-circuit is why 0.4.0 builds said "no new releases" with
-    // v0.4.1 published. Fallback 'current'/'unavailable' both mean current
-    // here: the signed feed already answered successfully.
-    if (!u) {
-      const fb = await checkGithubRelease(currentVersion);
-      return fb.status === 'available' ? fb : { status: 'current' };
-    }
+    // Signed feed is authoritative when present: latest.json is live on
+    // v0.4.3+ releases, and a successful check() returning null means the
+    // signed feed answered "nothing newer" — trust it. Falling through to
+    // the GitHub list here is what let the ancient mis-tagged v1.0.0
+    // pre-release outrank v0.4.3 in the banner (Sam, 2026-12-19). The
+    // GitHub fallback now runs only when check() throws (feed unreachable
+    // / unpublished), which is the pre-0.4.3 dormant-feed case.
+    if (!u) return { status: 'current' };
     const releaseUrl = `${RELEASES_URL}/tag/v${u.version}`;
     return {
       status: 'available',
