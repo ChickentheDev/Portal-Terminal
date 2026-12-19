@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.4.2 — 2026-12-19
 
 ### Added
 - **Access modes + composer controls (Sam, 2026-12-19):** composer bottom bar with + file upload (attachments go into chat context), access indicator/menu bottom-left — **Ask for approval** (ask before every command/edit/internet), **Approve for me** (auto-run safe, ask only on destructive/network/sudo patterns), **Full-Access** (unrestricted, never asks) — persisted via auto_get/auto_set, wired into the tool loop; model selector bottom-right lists installed Ollama models and switches the active model.
 - **Agent tool loop (Sam, 2026-12-19):** the agent can actually execute now instead of telling the user commands. `chat_send` sends Ollama `tools` (run_command, file_read/list/write/edit) plus a fenced-JSON tool protocol in the system prompt, and plain ```bash blocks from the model are routed through the approval card too. Ask-first shows the glass Run/Deny/Always-run card (`tool_decide` wakes the waiting loop; Always-run remembers the tool kind for the session), auto mode runs without asking. Approved commands execute in the working directory with timeout + stop, stdout/stderr/exit show as a cmd card (Send to terminal included), results feed back to the model, loop capped by max steps. File tools are path-guarded (working dir/home only, secrets/.git/node_modules refused); write/edit show a diff approval. Parser/executor unit tests cover fenced JSON, bash-block fallback, native tool_calls, path guard, and shell capture.
 
 ### Fixed
+- **Update check now sees pre-releases (Sam, 2026-12-19):** the GitHub fallback used `/releases/latest`, which excludes pre-releases — pre-releases would never notify installed builds. Fallback now scans the releases list (drafts excluded, highest version wins) so pre-releases notify with Features/Hotfixes notes like full releases. Regression tests mock 0.4.1 installed with a newer release published.
 - **Update check said "no new releases" with v0.4.1 published (Sam, 2026-12-19):** a null result from the signed updater feed short-circuited to "current" without running the GitHub Releases fallback. Null now falls through to the fallback; only a fallback with nothing newer reports current. Regression tests mock the 0.4.0 -> v0.4.1 payload for both the null and latest.json-404 paths. Note builds stamped 0.4.0 from before the fallback existed cannot self-notify — manual download once, future builds notify.
 
 ## v0.4.1 — 2026-12-19

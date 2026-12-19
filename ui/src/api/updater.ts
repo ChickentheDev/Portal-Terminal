@@ -25,7 +25,10 @@ export type UpdateCheck =
   | { status: 'unavailable'; reason: string };
 
 export const RELEASES_URL = 'https://github.com/ChickentheDev/Portal-Terminal/releases';
-const LATEST_RELEASE_API = 'https://api.github.com/repos/ChickentheDev/Portal-Terminal/releases/latest';
+// Releases list, NOT /releases/latest: GitHub's "latest" excludes
+// pre-releases, so a v0.4.2 pre-release would be invisible to 0.4.1 builds
+// and the launch notification would never fire for it (Sam, 2026-12-19).
+const RELEASES_API = 'https://api.github.com/repos/ChickentheDev/Portal-Terminal/releases?per_page=20';
 
 /** Numeric semver-ish compare: >0 if a is newer than b. Pre-release suffix sorts older. */
 export function compareVersions(a: string, b: string): number {
@@ -88,14 +91,25 @@ export async function openReleaseUrl(url: string): Promise<void> {
 }
 const openRelease = openReleaseUrl;
 
-/** Fallback while latest.json is unpublished: newest GitHub release + notes. */
+interface GithubRelease { tag_name?: string; body?: string; html_url?: string; draft?: boolean; prerelease?: boolean }
+
+/**
+ * Fallback while latest.json is unpublished: newest GitHub release + notes.
+ * Scans the releases list including pre-releases (drafts excluded) and picks
+ * the highest version, so pre-release builds notify like full releases.
+ */
 export async function checkGithubRelease(currentVersion: string): Promise<UpdateCheck> {
   try {
-    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+    const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
-    const rel = await res.json() as { tag_name?: string; body?: string; html_url?: string; draft?: boolean; prerelease?: boolean };
-    const version = (rel.tag_name ?? '').replace(/^v/i, '');
-    if (!version || rel.draft) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
+    const list = await res.json() as GithubRelease[];
+    const candidates = (Array.isArray(list) ? list : [])
+      .filter((r) => !r.draft && r.tag_name)
+      .map((r) => ({ rel: r, version: (r.tag_name ?? '').replace(/^v/i, '') }))
+      .filter((c) => c.version)
+      .sort((a, b) => compareVersions(b.version, a.version));
+    if (!candidates.length) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
+    const { rel, version } = candidates[0];
     if (compareVersions(version, currentVersion) <= 0) return { status: 'current' };
     const releaseUrl = rel.html_url || `${RELEASES_URL}/tag/v${version}`;
     return {

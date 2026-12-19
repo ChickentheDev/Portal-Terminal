@@ -44,11 +44,11 @@ describe('checkGithubRelease fallback', () => {
   it('notifies with notes when a newer release exists', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({
+      json: async () => [{
         tag_name: 'v0.4.1',
         body: '## Features\n- Chat works\n## Hotfixes\n- No double replies',
         html_url: 'https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.1',
-      }),
+      }],
     })));
     const r = await checkGithubRelease('0.4.0');
     expect(r.status).toBe('available');
@@ -62,9 +62,46 @@ describe('checkGithubRelease fallback', () => {
   it('reports current when already on the latest', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({ tag_name: 'v0.4.1', body: '', html_url: '' }),
+      json: async () => [{ tag_name: 'v0.4.1', body: '', html_url: '' }],
     })));
     expect((await checkGithubRelease('0.4.1')).status).toBe('current');
+  });
+
+  it('notifies for a newer pre-release (releases/latest would hide it)', async () => {
+    // Sam on 0.4.1, v0.4.2 published as pre-release: list includes it,
+    // /releases/latest would still return v0.4.1.
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      expect(url).toContain('/releases?');
+      expect(url).not.toContain('/releases/latest');
+      return {
+        ok: true,
+        json: async () => [
+          { tag_name: 'v0.4.2', prerelease: true, body: '## Features\n- Agent executes commands\n- Full-Access mode\n## Hotfixes\n- Update check sees pre-releases', html_url: 'https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.2' },
+          { tag_name: 'v0.4.1', prerelease: false, body: '', html_url: 'https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.1' },
+        ],
+      };
+    }));
+    const r = await checkGithubRelease('0.4.1');
+    expect(r.status).toBe('available');
+    if (r.status === 'available') {
+      expect(r.update.version).toBe('0.4.2');
+      expect(parseReleaseNotes(r.update.notes).map((s) => s.title)).toEqual(['Features', 'Hotfixes']);
+    }
+  });
+
+  it('ignores drafts and picks highest version regardless of list order', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => [
+        { tag_name: 'v0.4.1', body: '', html_url: '' },
+        { tag_name: 'v0.5.0', draft: true, body: '', html_url: '' },
+        { tag_name: 'v0.4.2', prerelease: true, body: '## Features\n- Agent loop', html_url: '' },
+      ],
+    })));
+    const r = await checkGithubRelease('0.4.1');
+    expect(r.status).toBe('available');
+    if (r.status === 'available') expect(r.update.version).toBe('0.4.2');
+    expect((await checkGithubRelease('0.4.2')).status).toBe('current');
   });
 
   it('fails soft offline', async () => {
@@ -78,11 +115,11 @@ describe('checkForUpdate signed-feed short-circuit (Sam 0.4.0 -> v0.4.1)', () =>
 
   const githubLatest = (tag: string) => vi.fn(async () => ({
     ok: true,
-    json: async () => ({
+    json: async () => [{
       tag_name: tag,
       body: '## Features\n- Update notification\n## Hotfixes\n- No double replies',
       html_url: `https://github.com/ChickentheDev/Portal-Terminal/releases/tag/${tag}`,
-    }),
+    }],
   }));
 
   it('falls back to GitHub when signed check returns null but v0.4.1 exists', async () => {
