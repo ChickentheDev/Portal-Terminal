@@ -141,6 +141,8 @@ export interface Commands {
   files_list: [{ cwd: string; path?: string }, FileEntry[]];
   auto_get: [Record<string, never>, AutoSettings];
   auto_set: [{ mode: AutoMode }, AutoSettings];
+  /** Open a Portal Terminal release URL in the system browser (restricted). */
+  open_url: [{ url: string }, boolean];
 }
 
 // ---------------------------------------------------------------------------

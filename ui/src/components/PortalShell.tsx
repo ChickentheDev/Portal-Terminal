@@ -9,7 +9,7 @@ import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
 import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
-import { checkForUpdate, type AvailableUpdate } from '../api/updater';
+import { checkForUpdate, openReleaseUrl, parseReleaseNotes, type AvailableUpdate } from '../api/updater';
 import { ollamaStart, ollamaStatus, type OllamaStatus } from '../api/ollama';
 import { OllamaSetup, mockSetupView } from './OllamaSetup';
 import { ChatPanel } from './ChatPanel';
@@ -153,7 +153,10 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [update, setUpdate] = useState<AvailableUpdate | null>(null);
   const [updBusy, setUpdBusy] = useState(false);
   useEffect(() => {
-    const t = window.setTimeout(() => { void checkForUpdate().then((r) => { if (r.status === 'available') setUpdate(r.update); }); }, 4000);
+    const t = window.setTimeout(() => { void checkForUpdate().then((r) => {
+      // Later dismisses that version only; a newer one notifies again.
+      if (r.status === 'available' && localStorage.getItem('pt.updateDismissed') !== r.update.version) setUpdate(r.update);
+    }); }, 4000);
     return () => window.clearTimeout(t);
   }, []);
   // First-run local-AI setup (Sam, 2026-12-19): if Ollama or the Hermes model
@@ -655,10 +658,22 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
         )}
         {toast && <div className="pt-toast" role="status">{toast}</div>}
         {update && (
-          <GlassPanel layer={1} className="pt-update-banner" radius={corner('xl')} tint={tokens.overlayTint} strength={1} bezel={14} chroma={0.3} frost={3} shadow={0.5} role="status">
-            <div className="pt-update-text"><b>Portal Terminal {update.version} is available</b><span>You have {update.currentVersion}. Installs in place, then restarts.</span></div>
-            <button className="pt-btn" disabled={updBusy} onClick={() => setUpdate(null)}>Later</button>
-            <button className="pt-btn solid" disabled={updBusy} onClick={installUpdate}>{updBusy ? 'Installing…' : 'Install & restart'}</button>
+          <GlassPanel layer={1} className="pt-update-banner" radius={corner('xl')} tint={tokens.overlayTint} strength={1} bezel={14} chroma={0.3} frost={3} shadow={0.5} role="dialog" aria-label={`Update available: Portal Terminal ${update.version}`}>
+            <div className="pt-update-text">
+              <b>Portal Terminal {update.version} is available</b>
+              <span>You have {update.currentVersion}. {update.source === 'signed' ? 'Installs in place, then restarts.' : 'Download from the release page.'}</span>
+            </div>
+            {parseReleaseNotes(update.notes).map((sec) => (
+              <div className="pt-update-notes" key={sec.title}>
+                <h4>{sec.title}</h4>
+                <ul>{sec.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </div>
+            ))}
+            <div className="pt-update-actions">
+              <button className="pt-btn" disabled={updBusy} onClick={() => { void openReleaseUrl(update.releaseUrl).catch(() => {}); }}>View release</button>
+              <button className="pt-btn" disabled={updBusy} onClick={() => { localStorage.setItem('pt.updateDismissed', update.version); setUpdate(null); }}>Later</button>
+              <button className="pt-btn solid" disabled={updBusy} onClick={installUpdate}>{updBusy ? 'Installing…' : update.source === 'signed' ? 'Install & restart' : 'Download'}</button>
+            </div>
           </GlassPanel>
         )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />

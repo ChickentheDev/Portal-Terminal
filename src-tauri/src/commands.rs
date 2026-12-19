@@ -251,3 +251,27 @@ pub fn session_set(
     *state.last_session.lock().unwrap() = Some(session);
     Ok(true)
 }
+
+/// Open a Portal Terminal GitHub release page in the system browser.
+/// Restricted to this repo's releases so the webview cannot open arbitrary URLs.
+#[tauri::command]
+pub fn open_url(url: String) -> Result<bool, String> {
+    const PREFIX: &str = "https://github.com/ChickentheDev/Portal-Terminal/releases";
+    if !url.starts_with(PREFIX) || url.contains(char::is_whitespace) {
+        return Err("only Portal Terminal release URLs can be opened".into());
+    }
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(&url)
+        .spawn()
+        .map_err(|e| format!("could not open browser: {e}"))?;
+    Ok(true)
+}

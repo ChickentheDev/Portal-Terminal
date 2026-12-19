@@ -1,15 +1,21 @@
-// Auto-update (Sam, 2026-12-19): tauri-plugin-updater against GitHub Releases.
-// Endpoint + pubkey live in src-tauri/tauri.conf.json (plugins.updater); CI signs
-// the updater artifacts and publishes latest.json (see .github/workflows/release.yml).
-// Updates only install when the release was signed with the matching private key
-// (TAURI_SIGNING_PRIVATE_KEY repo secret) — unsigned/dev builds check and fail soft.
-import { inTauri } from './transport';
+// Auto-update (Sam, 2026-12-19): tauri-plugin-updater against GitHub Releases,
+// with a GitHub Releases API fallback while the signed feed (latest.json) is
+// dormant. Either way the launch notification shows version + release notes
+// (Features / Hotfixes) with Install / Later / View release.
+// Endpoint + pubkey live in src-tauri/tauri.conf.json (plugins.updater).
+// Signed installs only happen when the release was signed with the matching
+// private key (TAURI_SIGNING_PRIVATE_KEY repo secret); the fallback opens the
+// release page for a manual download instead.
+import { inTauri, invoke } from './transport';
 
 export interface AvailableUpdate {
   version: string;
   currentVersion: string;
   notes?: string;
-  /** Download + install, then relaunch. Rejects if signing/network fails. */
+  releaseUrl: string;
+  /** signed = in-place install; github = open release page to download */
+  source: 'signed' | 'github';
+  /** Signed: download + install + relaunch. GitHub: open the release page. */
   install: (onProgress?: (pct: number | null) => void) => Promise<void>;
 }
 
@@ -18,19 +24,117 @@ export type UpdateCheck =
   | { status: 'current' }
   | { status: 'unavailable'; reason: string };
 
-/** Check GitHub Releases for a newer signed build. Never throws. */
+export const RELEASES_URL = 'https://github.com/ChickentheDev/Portal-Terminal/releases';
+const LATEST_RELEASE_API = 'https://api.github.com/repos/ChickentheDev/Portal-Terminal/releases/latest';
+
+/** Numeric semver-ish compare: >0 if a is newer than b. Pre-release suffix sorts older. */
+export function compareVersions(a: string, b: string): number {
+  const parse = (v: string) => {
+    const [core, pre] = v.replace(/^v/i, '').split('-', 2);
+    return { nums: core.split('.').map((n) => parseInt(n, 10) || 0), pre: pre ?? null };
+  };
+  const pa = parse(a), pb = parse(b);
+  for (let i = 0; i < Math.max(pa.nums.length, pb.nums.length); i++) {
+    const d = (pa.nums[i] ?? 0) - (pb.nums[i] ?? 0);
+    if (d) return d;
+  }
+  if (pa.pre === pb.pre) return 0;
+  if (pa.pre === null) return 1;
+  if (pb.pre === null) return -1;
+  return pa.pre < pb.pre ? -1 : 1;
+}
+
+export interface ReleaseNotesSection { title: string; items: string[] }
+
+/**
+ * Parse release-notes markdown into sections for the update notification.
+ * Headings (## Features, ### Hotfixes, …) become sections; bullet lines
+ * become items with markdown emphasis/links stripped. Notes without
+ * headings land in one "What's new" section. Capped so the modal stays sane.
+ */
+export function parseReleaseNotes(notes?: string): ReleaseNotesSection[] {
+  if (!notes?.trim()) return [];
+  const clean = (s: string) => s
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+  const sections: ReleaseNotesSection[] = [];
+  let current: ReleaseNotesSection = { title: "What's new", items: [] };
+  const push = () => { if (current.items.length) sections.push(current); };
+  for (const raw of notes.split('\n')) {
+    const line = raw.trim();
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    if (heading) {
+      push();
+      current = { title: clean(heading[1]), items: [] };
+      continue;
+    }
+    const bullet = line.match(/^[-*]\s+(.*)$/);
+    if (bullet) current.items.push(clean(bullet[1]));
+    else if (line && current.items.length === 0 && !/^portal terminal/i.test(line)) {
+      current.items.push(clean(line));
+    }
+  }
+  push();
+  return sections
+    .map((s) => ({ ...s, items: s.items.slice(0, 8) }))
+    .slice(0, 4);
+}
+
+export async function openReleaseUrl(url: string): Promise<void> {
+  if (inTauri()) await invoke('open_url', { url });
+  else window.open(url, '_blank', 'noopener');
+}
+const openRelease = openReleaseUrl;
+
+/** Fallback while latest.json is unpublished: newest GitHub release + notes. */
+export async function checkGithubRelease(currentVersion: string): Promise<UpdateCheck> {
+  try {
+    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
+    const rel = await res.json() as { tag_name?: string; body?: string; html_url?: string; draft?: boolean; prerelease?: boolean };
+    const version = (rel.tag_name ?? '').replace(/^v/i, '');
+    if (!version || rel.draft) return { status: 'unavailable', reason: 'No update feed published yet — you are on the latest build we can check.' };
+    if (compareVersions(version, currentVersion) <= 0) return { status: 'current' };
+    const releaseUrl = rel.html_url || `${RELEASES_URL}/tag/v${version}`;
+    return {
+      status: 'available',
+      update: {
+        version,
+        currentVersion,
+        notes: rel.body || undefined,
+        releaseUrl,
+        source: 'github',
+        install: () => openRelease(releaseUrl),
+      },
+    };
+  } catch {
+    return { status: 'unavailable', reason: 'Could not reach the update feed — check your connection and try again.' };
+  }
+}
+
+/** Check for a newer build: signed feed first, GitHub Releases fallback. Never throws. */
 export async function checkForUpdate(): Promise<UpdateCheck> {
   if (!inTauri()) return { status: 'unavailable', reason: 'Updates run in the installed app, not the browser preview.' };
+  let currentVersion = '0.0.0';
+  try {
+    const { getVersion } = await import('@tauri-apps/api/app');
+    currentVersion = await getVersion();
+  } catch { /* fallback compare still runs with 0.0.0 */ }
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     const u = await check();
     if (!u) return { status: 'current' };
+    const releaseUrl = `${RELEASES_URL}/tag/v${u.version}`;
     return {
       status: 'available',
       update: {
         version: u.version,
         currentVersion: u.currentVersion,
         notes: u.body || undefined,
+        releaseUrl,
+        source: 'signed',
         install: async (onProgress) => {
           let total = 0, got = 0;
           await u.downloadAndInstall((e) => {
@@ -43,15 +147,9 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
         },
       },
     };
-  } catch (e) {
-    // No latest.json yet, unsigned release, offline, dev build: all land here.
-    // Fail soft with a friendly line — never surface the raw plugin error.
-    const raw = e instanceof Error ? e.message : String(e);
-    const reason = /valid release JSON|404|not found/i.test(raw)
-      ? 'No update feed published yet — you are on the latest build we can check.'
-      : /network|fetch|dns|connect|timed? ?out/i.test(raw)
-        ? 'Could not reach the update feed — check your connection and try again.'
-        : 'Update check is unavailable in this build.';
-    return { status: 'unavailable', reason };
+  } catch {
+    // No latest.json yet / unsigned / offline: try the GitHub release itself
+    // so the user still gets notified with notes + a download link.
+    return checkGithubRelease(currentVersion);
   }
 }

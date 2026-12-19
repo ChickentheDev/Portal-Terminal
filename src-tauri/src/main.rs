@@ -125,6 +125,7 @@ fn main() {
             chat::files_list,
             chat::auto_get,
             chat::auto_set,
+            commands::open_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

@@ -2,7 +2,7 @@
 // hands it to PortalShell, which applies it live (theme, fonts, glass options).
 // Persisting needs a settings_set command (not in dev1 yet; see proposals file).
 import { useEffect, useRef, useState } from 'react';
-import { checkForUpdate, type AvailableUpdate, type OllamaStatus, type Settings, type Snippet } from '../api';
+import { checkForUpdate, openReleaseUrl, parseReleaseNotes, type AvailableUpdate, type OllamaStatus, type Settings, type Snippet } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { BRAND_ACCENT, THEMES } from './themes';
 import { LogoMark } from './Logo';
@@ -157,10 +157,17 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
           <div className="pt-models">
             <div className="pt-models-head"><span>Portal Terminal {version ?? '0.4.0-dev'}</span>
               <span className="pt-pick">
-                {upd.update && <button type="button" className="pt-btn small solid" disabled={upd.busy} onClick={installUpd}>Install &amp; restart</button>}
+                {upd.update && <button type="button" className="pt-btn small" disabled={upd.busy} onClick={() => { void openReleaseUrl(upd.update!.releaseUrl).catch(() => {}); }}>View release</button>}
+                {upd.update && <button type="button" className="pt-btn small solid" disabled={upd.busy} onClick={installUpd}>{upd.update.source === 'signed' ? 'Install & restart' : 'Download'}</button>}
                 <button type="button" className="pt-btn small" disabled={upd.busy} onClick={checkUpd}>Check for updates</button>
               </span></div>
-            <div className="pt-field-hint">{upd.msg || 'Updates come from GitHub Releases and install in place. The app also checks once on launch.'}</div>
+            <div className="pt-field-hint">{upd.msg || 'Updates come from GitHub Releases. The app checks once on launch and shows what is new.'}</div>
+            {upd.update && parseReleaseNotes(upd.update.notes).map((sec) => (
+              <div className="pt-update-notes" key={sec.title}>
+                <h4>{sec.title}</h4>
+                <ul>{sec.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </div>
+            ))}
           </div>
           <div className="pt-about"><LogoMark size={40} /><div><b>Portal Terminal</b><span>Version {version ?? '0.4.0-dev'} · Liquid Glass UI</span></div></div>
         </div>
