@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.4.3 — 2026-12-19
+
+### Added
+- **Signed auto-update is live (Sam, 2026-12-19):** the `TAURI_SIGNING_PRIVATE_KEY` secret is set and release CI signs updater artifacts and publishes `latest.json`, so installed builds auto-download and install updates from the launch banner — quit and relaunch (or Restart to update) applies them. Manual **Check for updates** stays in Settings → Updates & about.
 
 ### Changed
-- **Update banner auto-downloads (Sam, 2026-12-19):** on launch a prominent glass banner pops up on the main screen (top-center, not Settings) with the new version and its Features/Hotfixes. Signed updates download + install automatically in the background with an animated progress bar, then offer **Restart to update** — quitting and relaunching applies it too. Later dismisses that version; error state offers Retry. Manual **Check for updates** stays in Settings → Updates & about. Until the signed feed (`latest.json`) is live, the banner falls back to a Download button for the GitHub release. `bundle.createUpdaterArtifacts` is back **true**; release CI flips it off with a warning when the `TAURI_SIGNING_PRIVATE_KEY` secret is absent, so unsigned releases keep building. Setup steps in `docs/auto-update.md`.
+- **Update banner auto-downloads (Sam, 2026-12-19):** on launch a prominent glass banner pops up on the main screen (top-center, not Settings) with the new version and its Features/Hotfixes. Signed updates download + install automatically in the background with an animated progress bar, then offer **Restart to update** — quitting and relaunching applies it too. Later dismisses that version; error state offers Retry. Manual **Check for updates** stays in Settings → Updates & about. If the signed feed is unreachable, the banner falls back to a Download button for the GitHub release. `bundle.createUpdaterArtifacts` is back **true**; release CI flips it off with a warning when the `TAURI_SIGNING_PRIVATE_KEY` secret is absent, so unsigned releases keep building. Setup steps in `docs/auto-update.md`.
 
 ## v0.4.2 — 2026-12-19
 

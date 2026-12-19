@@ -1,31 +1,31 @@
 <p align="center">
-  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.2: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
+  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.3: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
 </p>
 
 # Portal Terminal
 
 Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. It has a local Ollama chat (Hermes 3) beside the terminal, with first-open setup that installs Ollama and pulls the model for you.
 
-**[Download v0.4.2](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.2)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
+**[Download v0.4.3](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.3)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
-> **Status:** v0.4.2 adds the agent tool loop — the agent executes commands through an approval card — plus access modes (Ask for approval / Approve for me / Full-Access), file upload, and a model selector in the composer.
+> **Status:** v0.4.3 turns on signed auto-update — a banner on the main screen at launch auto-downloads and installs new releases; quit and relaunch to apply. Manual check stays in Settings → Updates & about.
 
 ## Install
 
-Pick the package for your system from the [v0.4.2 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.2).
+Pick the package for your system from the [v0.4.3 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.3).
 
 | Platform | File | Status |
 |---|---|---|
-| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.2_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.2/Portal.Terminal_0.4.2_amd64.deb) | Tested on Linux |
-| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.2-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.2/Portal.Terminal-0.4.2-1.x86_64.rpm) | Built by CI, install not yet tested |
-| Any Linux (x86_64) | [`Portal.Terminal_0.4.2_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.2/Portal.Terminal_0.4.2_amd64.AppImage) | Built by CI, not yet tested |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.2_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.2/Portal.Terminal_0.4.2_aarch64.dmg) | Tested on Mac |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.2_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.2/Portal.Terminal_0.4.2_aarch64.app.zip) | Tested on Mac |
+| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.3_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.3/Portal.Terminal_0.4.3_amd64.deb) | Tested on Linux |
+| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.3-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.3/Portal.Terminal-0.4.3-1.x86_64.rpm) | Built by CI, install not yet tested |
+| Any Linux (x86_64) | [`Portal.Terminal_0.4.3_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.3/Portal.Terminal_0.4.3_amd64.AppImage) | Built by CI, not yet tested |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.3_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.3/Portal.Terminal_0.4.3_aarch64.dmg) | Tested on Mac |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.3_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.3/Portal.Terminal_0.4.3_aarch64.app.zip) | Tested on Mac |
 
 **Debian or Ubuntu**
 
 ```bash
-sudo apt install ./Portal.Terminal_0.4.2_amd64.deb
+sudo apt install ./Portal.Terminal_0.4.3_amd64.deb
 ```
 
 The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
@@ -33,14 +33,14 @@ The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
 **Fedora and other RPM distros**
 
 ```bash
-sudo dnf install ./Portal.Terminal-0.4.2-1.x86_64.rpm
+sudo dnf install ./Portal.Terminal-0.4.3-1.x86_64.rpm
 ```
 
 **AppImage**
 
 ```bash
-chmod +x Portal.Terminal_0.4.2_amd64.AppImage
-./Portal.Terminal_0.4.2_amd64.AppImage
+chmod +x Portal.Terminal_0.4.3_amd64.AppImage
+./Portal.Terminal_0.4.3_amd64.AppImage
 ```
 
 **macOS (Apple Silicon only)**
@@ -49,7 +49,13 @@ The macOS builds are **ad-hoc signed**, not signed with an Apple Developer ID an
 
 If that does not work, run `xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"` in Terminal.
 
-Checksums for each asset are listed on the [v0.4.2 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.2).
+Checksums for each asset are listed on the [v0.4.3 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.3).
+
+## What is new in v0.4.3
+
+- **Updates install themselves.** On launch a glass banner pops up on the main screen with the new version and its Features/Hotfixes, auto-downloads and installs in the background with a progress bar, then offers **Restart to update** — quitting and relaunching applies it too.
+- **Signed update feed.** Release CI signs updater artifacts and publishes `latest.json`; installed builds verify signatures before installing.
+- **Manual check stays** in Settings → Updates & about.
 
 ## What is new in v0.4.2
 
