@@ -97,7 +97,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
       </div>
       <div className="pt-composer-wrap">
         {popup && (
-          <GlassPanel className="pt-slash" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={5} shadow={0.45} role="listbox" aria-label="Slash commands">
+          <GlassPanel className="pt-slash" radius={corner('lg')} tint={ui.modalTint} strength={0.9} frost={3.2} order={6} shadow={0.6} role="listbox" aria-label="Slash commands">
             {items.map((c, i) => (
               <div key={c.name} role="option" aria-selected={i === sel} className={`pt-slash-item ${i === sel ? 'sel' : ''}`}
                 onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); accept(c.name); }}>
@@ -134,7 +134,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
                 <span className="pt-access-dot" />{ACCESS.find((a) => a.id === p.accessMode)?.label} ▾
               </button>
               {menu === 'access' && (
-                <GlassPanel className="pt-menu" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={6} shadow={0.45} role="menu" aria-label="Access mode">
+                <GlassPanel className="pt-menu" radius={corner('lg')} tint={ui.modalTint} strength={0.9} frost={3.2} order={6} shadow={0.6} role="menu" aria-label="Access mode">
                   {ACCESS.map((a) => (
                     <button key={a.id} role="menuitemradio" aria-checked={p.accessMode === a.id}
                       className={`pt-menu-item ${p.accessMode === a.id ? 'sel' : ''}`}
@@ -151,7 +151,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
               <button className="pt-model-btn" aria-haspopup="menu" aria-expanded={menu === 'model'}
                 onClick={() => setMenu(menu === 'model' ? null : 'model')}>{modelLabel(p.model)} ▾</button>
               {menu === 'model' && (
-                <GlassPanel className="pt-menu right" radius={corner('lg')} tint={ui.overlayTint} strength={0.9} order={6} shadow={0.45} role="menu" aria-label="Model">
+                <GlassPanel className="pt-menu right" radius={corner('lg')} tint={ui.modalTint} strength={0.9} frost={3.2} order={6} shadow={0.6} role="menu" aria-label="Model">
                   {(p.models.length ? p.models : [{ label: 'Ollama (local)', models: [{ id: p.model, label: modelLabel(p.model) }] }]).map((g) => (
                     <div key={g.label}>
                       <div className="pt-menu-group">{g.label}</div>
