@@ -12,7 +12,7 @@ export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
   radius?: number;
   /** Tint color; alpha = how strongly the glass is tinted, e.g. 'rgba(12,16,22,0.4)'. */
   tint?: string;
-  /** Refraction strength multiplier (1 = 14px of bend at the rim). */
+  /** Refraction strength multiplier (1 = 19px of bend at the rim). */
   strength?: number;
   /** Width of the refracting rim (lens bezel) in px. Defaults from radius. */
   bezel?: number;
@@ -47,7 +47,7 @@ export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
 
 export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function GlassPanel(props, fwdRef) {
   const {
-    as = 'div', radius = 16, tint = 'rgba(14,18,24,0.36)', strength = 1, bezel, chroma = 0.25, frost = 0.35,
+    as = 'div', radius = 16, tint = 'rgba(14,18,24,0.36)', strength = 1, bezel, chroma = 0.32, frost = 0.35,
     merge = 0, group, layer = 0, order = 0, interactive = false, opacity = 1, specular = 0, shadow = 0.35, hidden = false, focusRing = false,
     className, style, children, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, ...rest
   } = props;
@@ -57,7 +57,7 @@ export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function Glas
 
   const tintRGBA = parseColor(tint, [0.06, 0.07, 0.09, 0.36]);
   const cfg: PanelConfig = {
-    radius, tint: tintRGBA, refraction: 14 * strength, bezel: bezel ?? Math.min(30, Math.max(8, radius * 1.15 + 6)),
+    radius, tint: tintRGBA, refraction: 19 * strength, bezel: (bezel ?? Math.min(34, Math.max(9, radius * 1.3 + 7))) * 1.15,
     chroma, frost, merge, group, layer, order, interactive, opacity, specular, shadow, hidden,
   };
   if (recRef.current) recRef.current.cfg = cfg;
