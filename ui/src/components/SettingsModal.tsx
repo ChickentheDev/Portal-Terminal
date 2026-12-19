@@ -2,7 +2,7 @@
 // hands it to PortalShell, which applies it live (theme, fonts, glass options).
 // Persisting needs a settings_set command (not in dev1 yet; see proposals file).
 import { useEffect, useRef, useState } from 'react';
-import { checkForUpdate, openReleaseUrl, parseReleaseNotes, providerKeysStatus, providerKeyRemove, providerKeySet, providerKeyTest, PROVIDERS, type AvailableUpdate, type KeyStatus, type OllamaStatus, type ProviderId, type Settings, type Snippet } from '../api';
+import { checkForUpdate, openReleaseUrl, parseReleaseNotes, providerKeysStatus, providerKeyRemove, providerKeySet, providerKeyTest, PROVIDERS, hfCancel, hfDownload, hfFiles, hfSearch, formatBytes, type AvailableUpdate, type HfFile, type HfModel, type KeyStatus, type OllamaStatus, type ProviderId, type Settings, type Snippet } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { BRAND_ACCENT, THEMES } from './themes';
 import { LogoMark } from './Logo';
@@ -77,6 +77,32 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
     if (st) setKeys((ks) => ks.map((k) => (k.provider === id ? st : k)));
     setKeyMsg((m) => ({ ...m, [id]: 'Key removed.' }));
   };
+  const [advanced, setAdvanced] = useState(false);
+  const [hfQuery, setHfQuery] = useState('');
+  const [hfResults, setHfResults] = useState<HfModel[]>([]);
+  const [hfRepo, setHfRepo] = useState('');
+  const [hfFileList, setHfFileList] = useState<HfFile[]>([]);
+  const [hfMsg, setHfMsg] = useState('');
+  const [hfProgress, setHfProgress] = useState<{ label: string; percent: number } | null>(null);
+  const searchHf = async () => {
+    setHfMsg('Searching Hugging Face…'); setHfFileList([]); setHfRepo('');
+    try { const r = await hfSearch(hfQuery); setHfResults(r); setHfMsg(r.length ? '' : 'No GGUF models found.'); }
+    catch (e) { setHfMsg(String(e)); }
+  };
+  const openHfRepo = async (repo: string) => {
+    setHfRepo(repo); setHfMsg('Loading files…');
+    try { const f = await hfFiles(repo); setHfFileList(f); setHfMsg(f.length ? '' : 'No single-file GGUF quants in this repo.'); }
+    catch (e) { setHfMsg(String(e)); }
+  };
+  const downloadHf = (file: string) => {
+    setHfProgress({ label: `Downloading ${file}`, percent: 0 }); setHfMsg('');
+    hfDownload(hfRepo, file).onmessage = (e) => {
+      if (e.type === 'progress') setHfProgress({ label: e.label, percent: e.percent });
+      else if (e.type === 'done') { setHfProgress(null); setHfMsg(`Imported into Ollama as ${e.model} — pick it in the composer model selector.`); onRefreshOllama?.(); }
+      else if (e.type === 'cancelled') { setHfProgress(null); setHfMsg('Download cancelled.'); }
+      else { setHfProgress(null); setHfMsg(e.message); }
+    };
+  };
   const [t] = useSpring(open ? 1 : 0, { stiffness: 380, damping: 28 });
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { if (open) { setD(settings); setTimeout(() => first.current?.focus(), 0); } }, [open, settings]);
@@ -109,10 +135,6 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
               <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(false, true)}>Pull model</button></span>
             <span className="pt-field-hint">Hermes 3 8B is the default agent. Pull downloads the model into Ollama.</span>
           </label>
-          <label>Ollama address
-            <Ring><input value={d.host} spellCheck={false} onChange={(e) => set('host', e.target.value)} /></Ring>
-            <span className="pt-field-hint">Another machine? Enter its address, e.g. 192.168.1.10 — the port defaults to 11434.</span>
-          </label>
           <div className="pt-models"><div className="pt-models-head"><span>Local AI setup</span>
             <span className="pt-pick">
               <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(true, false)}>Reinstall Ollama</button>
@@ -137,28 +159,39 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
             })}
             <span className="pt-field-hint">Keys stay on this machine (app data file, owner-only permissions) and are never shown again. With a key saved, that provider's models appear in the composer model selector. Agent model above also accepts provider:model, e.g. anthropic:claude-sonnet-4-5.</span>
           </div>
-          <label className="pt-check"><input type="checkbox" checked={d.fallbackEnabled} onChange={(e) => set('fallbackEnabled', e.target.checked)} />Fall back to another model if the agent model fails</label>
-          <label>Start Ollama automatically<Ring><select value={d.autoOllama ? 'yes' : 'no'} onChange={(e) => set('autoOllama', e.target.value === 'yes')}><option value="yes">Yes</option><option value="no">No</option></select></Ring></label>
-          <div className="pt-row3">
-            <label>Context size<Ring><input {...num('ctx')} min={1024} step={1024} /></Ring></label>
-            <label>Commands per message<Ring><input {...num('maxSteps')} min={1} max={100} /></Ring></label>
-            <label>Command timeout (s)<Ring><input {...num('timeout')} min={5} max={3600} /></Ring></label>
+          <div className="pt-models"><div className="pt-models-head"><span>Hugging Face models</span></div>
+            <label>Search GGUF models
+              <span className="pt-pick"><Ring grow><input value={hfQuery} spellCheck={false} placeholder="e.g. qwen2.5 7b instruct"
+                onChange={(e) => setHfQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchHf(); } }} /></Ring>
+                <button type="button" className="pt-btn small" onClick={() => void searchHf()}>Search</button></span>
+            </label>
+            {hfResults.map((m) => (
+              <button key={m.id} type="button" className="pt-menu-item" onClick={() => void openHfRepo(m.id)}>
+                <span className="pt-menu-label">{m.id}{hfRepo === m.id ? ' ✓' : ''}</span>
+                <span className="pt-menu-desc">{m.downloads.toLocaleString()} downloads · {m.likes} likes</span>
+              </button>
+            ))}
+            {hfFileList.map((f) => (
+              <div key={f.name} className="pt-models-head"><span>{f.name}{f.size ? ` · ${formatBytes(f.size)}` : ''}</span>
+                <button type="button" className="pt-btn small" disabled={!!hfProgress} onClick={() => downloadHf(f.name)}>Download</button></div>
+            ))}
+            {hfProgress && (
+              <div>
+                <div className="pt-field-hint">{hfProgress.label} — {Math.round(hfProgress.percent)}%</div>
+                <div className="pt-progress"><div className="pt-progress-bar" style={{ width: `${hfProgress.percent}%` }} /></div>
+                <button type="button" className="pt-btn small" onClick={() => void hfCancel()}>Cancel download</button>
+              </div>
+            )}
+            {hfMsg && <span className="pt-field-hint">{hfMsg}</span>}
+            <label>Hugging Face token (optional){keys.find((k) => k.provider === 'huggingface')?.present ? ` — saved (${keys.find((k) => k.provider === 'huggingface')?.hint})` : ''}
+              <span className="pt-pick"><Ring grow><input type="password" autoComplete="off" spellCheck={false} placeholder="hf_… (gated repos only)"
+                value={keyDraft.huggingface ?? ''} onChange={(e) => setKeyDraft((d) => ({ ...d, huggingface: e.target.value }))} /></Ring>
+                <button type="button" className="pt-btn small" onClick={() => void saveKey('huggingface')}>Save token</button>
+                <button type="button" className="pt-btn small" disabled={!keys.find((k) => k.provider === 'huggingface')?.present} onClick={() => void removeKey('huggingface')}>Remove</button></span>
+            </label>
+            <span className="pt-field-hint">Downloads the .gguf, then imports it into Ollama so it appears in the model selector. Q4_K_M is the usual sweet spot.</span>
           </div>
-          <label className="pt-check"><input type="checkbox" checked={d.projectContext} onChange={(e) => set('projectContext', e.target.checked)} />Project context<span className="pt-field-hint">Tell the agent about the project at the start of every turn.</span></label>
-          <label>Your instructions for the AI<Ring><textarea rows={5} value={d.instructions} spellCheck={false} onChange={(e) => set('instructions', e.target.value)} /></Ring></label>
-
-          <div className="pt-section">Terminal</div>
-          <div className="pt-row3">
-            <label>Shell (blank for default)<Ring><input value={d.shell} placeholder="/bin/bash" spellCheck={false} onChange={(e) => set('shell', e.target.value)} /></Ring></label>
-            <label>Terminal font<Ring><select value={d.termFontFamily} onChange={(e) => set('termFontFamily', e.target.value as Settings['termFontFamily'])}>
-              <option value="system">System Mono</option><option value="jetbrains">JetBrains Mono</option><option value="fira">Fira Code</option><option value="plex">IBM Plex Mono</option></select></Ring></label>
-            <label>Terminal font size<Ring><input {...num('termFont')} min={9} max={28} /></Ring></label>
-          </div>
-          <label>Start new chats in<span className="pt-pick"><Ring grow><input value={d.startDir} spellCheck={false} onChange={(e) => set('startDir', e.target.value)} /></Ring>
-            <button type="button" className="pt-btn small" onClick={() => flash('Folder picker arrives with the dialog plugin')}>Browse</button></span></label>
-          <label className="pt-check"><input type="checkbox" checked={d.shellIntegration} onChange={(e) => set('shellIntegration', e.target.checked)} />Shell integration<span className="pt-field-hint">Real exit codes and durations in command blocks (bash, zsh, fish). Applies to new terminal tabs.</span></label>
-          <label className="pt-check"><input type="checkbox" checked={d.nanoComplete} onChange={(e) => set('nanoComplete', e.target.checked)} />Nano autocomplete<span className="pt-field-hint">VS Code-style suggestions while editing inside nano. Tab or Enter accepts.</span></label>
-
           <div className="pt-section">Appearance</div>
           <div className="pt-row3">
             <label>Theme<Ring><select value={d.theme} onChange={(e) => set('theme', e.target.value as Settings['theme'])}>
@@ -181,6 +214,13 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
             <label className="pt-check"><input type="checkbox" checked={gp.animatedBackdrop} onChange={(e) => setD((x) => ({ ...x, animatedBackdrop: e.target.checked }))} />Animated backdrop<span className="pt-field-hint">The aurora glow drifts slowly. Keeps the GPU busy.</span></label>
           </div>
 
+          <div className="pt-row3">
+            <label>Terminal font<Ring><select value={d.termFontFamily} onChange={(e) => set('termFontFamily', e.target.value as Settings['termFontFamily'])}>
+              <option value="system">System Mono</option><option value="jetbrains">JetBrains Mono</option><option value="fira">Fira Code</option><option value="plex">IBM Plex Mono</option></select></Ring></label>
+            <label>Terminal font size<Ring><input {...num('termFont')} min={9} max={28} /></Ring></label>
+          </div>
+          <label>Start new chats in<span className="pt-pick"><Ring grow><input value={d.startDir} spellCheck={false} onChange={(e) => set('startDir', e.target.value)} /></Ring>
+            <button type="button" className="pt-btn small" onClick={() => flash('Folder picker arrives with the dialog plugin')}>Browse</button></span></label>
           <div className="pt-section">Slash commands</div>
           <div className="pt-models">
             <div className="pt-models-head"><span>Your /commands</span><button type="button" className="pt-btn small" onClick={() => set('snippets', [...snippets, { name: '', prompt: '' }])}>Add command</button></div>
@@ -194,6 +234,29 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
             <span className="pt-field-hint">Your own /commands: a name and a prompt. Saved with the rest of Settings.</span>
           </div>
 
+          <button type="button" className="pt-section pt-advanced-toggle" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+            Advanced {advanced ? '▾' : '▸'}
+          </button>
+          {advanced && (<>
+          <label>Ollama address
+            <Ring><input value={d.host} spellCheck={false} onChange={(e) => set('host', e.target.value)} /></Ring>
+            <span className="pt-field-hint">Another machine? Enter its address, e.g. 192.168.1.10 — the port defaults to 11434.</span>
+          </label>
+          <label className="pt-check"><input type="checkbox" checked={d.fallbackEnabled} onChange={(e) => set('fallbackEnabled', e.target.checked)} />Fall back to another model if the agent model fails</label>
+          <label>Start Ollama automatically<Ring><select value={d.autoOllama ? 'yes' : 'no'} onChange={(e) => set('autoOllama', e.target.value === 'yes')}><option value="yes">Yes</option><option value="no">No</option></select></Ring></label>
+          <div className="pt-row3">
+            <label>Context size<Ring><input {...num('ctx')} min={1024} step={1024} /></Ring></label>
+            <label>Commands per message<Ring><input {...num('maxSteps')} min={1} max={100} /></Ring></label>
+            <label>Command timeout (s)<Ring><input {...num('timeout')} min={5} max={3600} /></Ring></label>
+          </div>
+          <label className="pt-check"><input type="checkbox" checked={d.projectContext} onChange={(e) => set('projectContext', e.target.checked)} />Project context<span className="pt-field-hint">Tell the agent about the project at the start of every turn.</span></label>
+          <label>Your instructions for the AI<Ring><textarea rows={5} value={d.instructions} spellCheck={false} onChange={(e) => set('instructions', e.target.value)} /></Ring></label>
+
+            <label>Shell (blank for default)<Ring><input value={d.shell} placeholder="/bin/bash" spellCheck={false} onChange={(e) => set('shell', e.target.value)} /></Ring></label>
+          <label className="pt-check"><input type="checkbox" checked={d.shellIntegration} onChange={(e) => set('shellIntegration', e.target.checked)} />Shell integration<span className="pt-field-hint">Real exit codes and durations in command blocks (bash, zsh, fish). Applies to new terminal tabs.</span></label>
+          <label className="pt-check"><input type="checkbox" checked={d.nanoComplete} onChange={(e) => set('nanoComplete', e.target.checked)} />Nano autocomplete<span className="pt-field-hint">VS Code-style suggestions while editing inside nano. Tab or Enter accepts.</span></label>
+
+          </>)}
           <div className="pt-section">Updates &amp; about</div>
           <div className="pt-models">
             <div className="pt-models-head"><span>Portal Terminal {version ?? '0.4.0-dev'}</span>

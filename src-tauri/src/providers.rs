@@ -9,7 +9,9 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub const PROVIDERS: [&str; 4] = ["anthropic", "gemini", "groq", "openai"];
+pub const PROVIDERS: [&str; 5] = ["anthropic", "gemini", "groq", "openai", "huggingface"];
+/// Providers that serve chat completions (HF is download-only).;
+pub const CLOUD_PROVIDERS: [&str; 4] = ["anthropic", "gemini", "groq", "openai"];
 
 pub fn provider_label(id: &str) -> &'static str {
     match id {
@@ -17,6 +19,7 @@ pub fn provider_label(id: &str) -> &'static str {
         "gemini" => "Gemini (Google)",
         "groq" => "Groq",
         "openai" => "ChatGPT (OpenAI)",
+        "huggingface" => "Hugging Face",
         _ => "Unknown provider",
     }
 }
@@ -60,7 +63,7 @@ pub fn get_key(provider: &str) -> Option<String> {
 /// e.g. Groq's `openai/gpt-oss-120b`); anything else is a local Ollama model.
 pub fn split_model(model: &str) -> (&str, &str) {
     if let Some((p, m)) = model.split_once(':') {
-        if PROVIDERS.contains(&p) && !m.is_empty() {
+        if CLOUD_PROVIDERS.contains(&p) && !m.is_empty() {
             return (p, m);
         }
     }
@@ -143,6 +146,8 @@ pub fn provider_key_test(provider: String) -> KeyTest {
         "groq" => agent.get("https://api.groq.com/openai/v1/models")
             .set("authorization", &format!("Bearer {key}")),
         "openai" => agent.get("https://api.openai.com/v1/models")
+            .set("authorization", &format!("Bearer {key}")),
+        "huggingface" => agent.get("https://huggingface.co/api/whoami-v2")
             .set("authorization", &format!("Bearer {key}")),
         _ => return KeyTest { ok: false, message: format!("unknown provider: {provider}") },
     };

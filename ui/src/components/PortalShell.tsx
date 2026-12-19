@@ -732,7 +732,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           </GlassPanel>
         )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
-        <SettingsModal open={settingsOpen} settings={settings} onClose={() => { setSettingsOpen(false); refreshKeys(); }} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
+        <SettingsModal open={settingsOpen} settings={settings} onClose={() => { setSettingsOpen(false); refreshKeys(); ollamaStatus().then((st) => setModels(st.models)).catch(() => {}); }} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
           ollama={ollama} onRunSetup={(reinstall, repull) => { setSettingsOpen(false); setSetupRun({ reinstall, repull }); }}
           onRefreshOllama={() => { void ollamaStatus().then(setOllama).catch(() => {}); }} />
         {(setupRun || setupMock) && (

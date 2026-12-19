@@ -8,3 +8,4 @@ export * from './chats';
 export * from './files';
 export * from './clipboard';
 export * from './providers';
+export * from './huggingface';

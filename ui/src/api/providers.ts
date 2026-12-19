@@ -4,7 +4,7 @@
 // settings.model as `provider:model-id`; local Ollama models stay bare.
 import { inTauri, invoke } from './transport';
 
-export type ProviderId = 'anthropic' | 'gemini' | 'groq' | 'openai';
+export type ProviderId = 'anthropic' | 'gemini' | 'groq' | 'openai' | 'huggingface';
 
 export interface ProviderDef {
   id: ProviderId;

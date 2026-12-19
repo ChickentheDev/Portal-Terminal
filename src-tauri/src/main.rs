@@ -5,6 +5,7 @@
 mod chat;
 mod commands;
 mod ollama_setup;
+mod huggingface;
 mod providers;
 
 use portal_core::PtyManager;
@@ -19,6 +20,7 @@ pub struct AppState {
     pub last_session: Mutex<Option<portal_core::session::SessionState>>,
     /// Cancel flag for a running first-run Ollama setup (ollama_setup.rs).
     pub ollama_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub hf_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Stop flags for running chat turns, by chat id (chat.rs).
     pub chat_stops: chat::ChatStops,
     pub tool_decisions: chat::ToolDecisions,
@@ -72,7 +74,7 @@ fn main() {
             install_signal_handler(app.handle().clone(), pty_for_signals);
             let settings = portal_core::settings::Settings::load(&portal_core::paths::settings_file());
             let integration_dir = find_integration_dir(app);
-            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None), ollama_cancel: Default::default(), chat_stops: Default::default(), tool_decisions: Default::default(), tool_remembered: Default::default() });
+            app.manage(AppState { pty, settings: Mutex::new(settings), integration_dir, last_session: Mutex::new(None), ollama_cancel: Default::default(), hf_cancel: Default::default(), chat_stops: Default::default(), tool_decisions: Default::default(), tool_remembered: Default::default() });
             Ok(())
         })
         // A webview reload (or navigation) drops every JS Channel; the old PTYs
@@ -133,6 +135,10 @@ fn main() {
             providers::provider_key_set,
             providers::provider_key_remove,
             providers::provider_key_test,
+            huggingface::hf_search,
+            huggingface::hf_files,
+            huggingface::hf_download,
+            huggingface::hf_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

@@ -445,3 +445,7 @@
   .pt-setup-bar i { transition: none; }
   .pt-setup-bar i::after, .pt-setup-steps li.active .pt-setup-dot { animation: none; }
 }
+
+.pt-progress { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin: 6px 0; }
+.pt-progress-bar { height: 100%; border-radius: 999px; background: var(--pg-accent, #ff8c28); transition: width .3s ease; }
+.pt-advanced-toggle { background: none; border: 0; color: inherit; cursor: pointer; text-align: left; width: 100%; font: inherit; }
