@@ -95,5 +95,28 @@ export function ollamaSetupRun(
   });
 }
 
+/** Validate a typed model name before pulling. Returns the trimmed name or an error message. */
+export function validateModelName(raw: string): { model: string } | { error: string } {
+  const model = raw.trim();
+  if (!model) return { error: 'Type a model name first, e.g. qwen3:8b' };
+  if (/\s/.test(model)) return { error: `"${model}" has spaces — model names look like qwen3:8b` };
+  const provider = model.split(':')[0]?.toLowerCase();
+  if (provider && ['anthropic', 'claude', 'google', 'gemini', 'groq', 'openai', 'chatgpt'].includes(provider) && model.includes(':')) {
+    return { error: `${model} is a cloud model — it needs an API key below, not a pull` };
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]*(:[A-Za-z0-9._-]+)?$/.test(model) || model.includes('..')) {
+    return { error: `"${model}" is not a valid model name — try qwen3:8b` };
+  }
+  return { model };
+}
+
+/** Pull exactly this model via Ollama /api/pull, progress on the channel. No setup overlay. */
+export function ollamaModelPull(model: string, onEvent: (e: SetupEvent) => void): Promise<void> {
+  if (!inTauri()) return Promise.reject(new Error('Pulling runs in the installed app, not the browser preview'));
+  const channel = new Channel<SetupEvent>();
+  channel.onmessage = onEvent;
+  return invoke<void>('ollama_model_pull', { model, onEvent: channel });
+}
+
 export const ollamaSetupCancel = (): Promise<void> =>
   inTauri() ? invoke<void>('ollama_setup_cancel') : Promise.resolve();

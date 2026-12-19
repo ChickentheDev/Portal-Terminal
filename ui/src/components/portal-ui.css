@@ -182,6 +182,7 @@
 .pt-note { color: var(--pt-fg3); font-size: 12px; }
 .pt-palette-hint { padding: 8px 12px 2px; font-size: 11.5px; color: var(--pt-fg3); }
 .pt-badge { position: fixed; right: 18px; bottom: 6px; z-index: 20; font: 10.5px var(--pt-mono); color: rgba(255,255,255,.42); pointer-events: none; letter-spacing: .02em; }
+.pt-hotfix-toast { display: flex; align-items: center; gap: 10px; max-width: min(92vw, 560px); }
 .pt-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 35; padding: 8px 14px; --pt-r: var(--radius-lg); font-size: 13px; background: rgba(12,14,18,.92); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.4); }
 
 /* no-WebGL2 fallback: denser tints so text stays readable without the shader (still no blur) */

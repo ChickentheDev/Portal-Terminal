@@ -124,6 +124,9 @@ export interface Commands {
   ollama_start: [Record<string, never>, import('./ollama').OllamaStatus];
   ollama_setup_run: [{ reinstall: boolean; repull: boolean; onEvent: unknown }, void];
   ollama_setup_cancel: [Record<string, never>, void];
+  ollama_model_pull: [{ model: string; onEvent: unknown }, void];
+  hotfix_status: [Record<string, never>, import('./hotfix').HotfixStatus];
+  hotfix_check: [Record<string, never>, import('./hotfix').HotfixCheck];
 
   // ---- chat/git/files/auto (src-tauri/src/chat.rs) ----
   chats_list: [Record<string, never>, ChatSummary[]];

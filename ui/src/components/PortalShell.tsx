@@ -9,6 +9,7 @@ import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
 import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
+import { applyStoredHotfix, hotfixCheck } from '../api/hotfix';
 import { checkForUpdate, mockUpdateBanner, openReleaseUrl, parseReleaseNotes, relaunchApp, shouldAutoInstall, type AvailableUpdate, type UpdateBannerPhase } from '../api/updater';
 import { ollamaStart, ollamaStatus, type OllamaStatus } from '../api/ollama';
 import { modelGroups, providerKeysStatus, type KeyStatus } from '../api/providers';
@@ -180,6 +181,28 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
       } else setUpdPhase('manual');
     }); }, 2500);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Hotfix channel (Sam, 2026-12-19): apply the stored UI hotfix at boot,
+  // then check GitHub for a newer one. Downloaded hotfixes apply on
+  // restart/reload — no new version needed. UI-only: Rust fixes still
+  // ship in releases (Settings > Updates says so).
+  const [hotfixReady, setHotfixReady] = useState<{ id: number; notes: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void applyStoredHotfix().then((id) => {
+      if (!live || !id) return;
+      if (localStorage.getItem('pt.hotfixToasted') !== String(id)) {
+        localStorage.setItem('pt.hotfixToasted', String(id));
+        flash(`Hotfix applied (#${id})`);
+      }
+    }).catch(() => {});
+    const t = window.setTimeout(() => {
+      void hotfixCheck().then((r) => {
+        if (live && r.status === 'downloaded') setHotfixReady({ id: r.id, notes: r.notes });
+      }).catch(() => {});
+    }, 3500);
+    return () => { live = false; window.clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // First-run local-AI setup (Sam, 2026-12-19): if Ollama or the Hermes model
@@ -687,6 +710,13 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           <div className="pt-badge">{props.badge !== undefined ? props.badge : 'browser preview · mock PTY'}{renderer ? ` · xterm ${renderer}` : ''} · glass {mode}</div>
         )}
         {toast && <div className="pt-toast" role="status">{toast}</div>}
+        {hotfixReady && (
+          <div className="pt-toast pt-hotfix-toast" role="status">
+            <span>Hotfix #{hotfixReady.id} downloaded{hotfixReady.notes ? ` — ${hotfixReady.notes}` : ''}. Applies on restart.</span>
+            <button type="button" className="pt-btn small solid" onClick={() => location.reload()}>Apply now</button>
+            <button type="button" className="pt-btn small" onClick={() => setHotfixReady(null)}>Later</button>
+          </div>
+        )}
         {update && (
           <GlassPanel layer={1} className="pt-update-banner" radius={corner('xl')} tint={tokens.overlayTint} strength={1} bezel={14} chroma={0.3} frost={3} shadow={0.5} role="dialog" aria-label={`Update available: Portal Terminal ${update.version}`}>
             <div className="pt-update-text">
@@ -734,7 +764,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
         <SettingsModal open={settingsOpen} settings={settings} onClose={() => { setSettingsOpen(false); refreshKeys(); ollamaStatus().then((st) => setModels(st.models)).catch(() => {}); }} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode}
           ollama={ollama} onRunSetup={(reinstall, repull) => { setSettingsOpen(false); setSetupRun({ reinstall, repull }); }}
-          onRefreshOllama={() => { void ollamaStatus().then(setOllama).catch(() => {}); }} />
+          onRefreshOllama={() => { void ollamaStatus().then(setOllama).catch(() => {}); }} onModelChange={changeModel} />
         {(setupRun || setupMock) && (
           <OllamaSetup status={ollama} mock={setupMock} reinstall={setupRun?.reinstall} repull={setupRun?.repull}
             onClose={closeSetup} onDone={setupDone} />

@@ -2,7 +2,7 @@
 // hands it to PortalShell, which applies it live (theme, fonts, glass options).
 // Persisting needs a settings_set command (not in dev1 yet; see proposals file).
 import { useEffect, useRef, useState } from 'react';
-import { checkForUpdate, openReleaseUrl, parseReleaseNotes, providerKeysStatus, providerKeyRemove, providerKeySet, providerKeyTest, PROVIDERS, hfCancel, hfDownload, hfFiles, hfSearch, formatBytes, type AvailableUpdate, type HfFile, type HfModel, type KeyStatus, type OllamaStatus, type ProviderId, type Settings, type Snippet } from '../api';
+import { checkForUpdate, openReleaseUrl, parseReleaseNotes, providerKeysStatus, providerKeyRemove, providerKeySet, providerKeyTest, PROVIDERS, hfCancel, hfDownload, hfFiles, hfSearch, formatBytes, ollamaModelPull, ollamaSetupCancel, progressText, validateModelName, hotfixStatus, type AvailableUpdate, type HfFile, type HfModel, type KeyStatus, type OllamaStatus, type ProviderId, type Settings, type Snippet } from '../api';
 import { GlassPanel, useSpring } from '../glass';
 import { BRAND_ACCENT, THEMES } from './themes';
 import { LogoMark } from './Logo';
@@ -30,12 +30,14 @@ const Ring = ({ children, grow }: { children: React.ReactNode; grow?: boolean })
 
 const V039_THEME_LABEL: Record<Settings['theme'], string> = { dark: 'Black', light: 'White', 'warp-dark': 'Warp Dark', dracula: 'Dracula', nord: 'Nord', 'solarized-dark': 'Solarized Dark', 'one-dark': 'One Dark' };
 
-export function SettingsModal({ open, settings, onClose, onSave, flash, version, glassActive, ollama, onRunSetup, onRefreshOllama }: {
+export function SettingsModal({ open, settings, onClose, onSave, flash, version, glassActive, ollama, onRunSetup, onRefreshOllama, onModelChange }: {
   open: boolean; settings: Settings; onClose: () => void; onSave: (s: Settings) => void; flash: (t: string) => void;
   version?: string; glassActive?: 'webgl2' | 'fallback';
   ollama?: OllamaStatus | null;
   onRunSetup?: (reinstall: boolean, repull: boolean) => void;
   onRefreshOllama?: () => void;
+  /** Persist a new agent model immediately (after a successful pull). */
+  onModelChange?: (model: string) => void;
 }) {
   const ui = useUi();
   const [d, setD] = useState<Settings>(settings);
@@ -56,6 +58,8 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
   const [keys, setKeys] = useState<KeyStatus[]>([]);
   const [keyDraft, setKeyDraft] = useState<Partial<Record<ProviderId, string>>>({});
   const [keyMsg, setKeyMsg] = useState<Partial<Record<ProviderId, string>>>({});
+  const [hotfixId, setHotfixId] = useState(0);
+  useEffect(() => { if (open) hotfixStatus().then((s) => setHotfixId(s.appliedId)).catch(() => {}); }, [open]);
   useEffect(() => { if (open) providerKeysStatus().then(setKeys).catch(() => setKeys([])); }, [open]);
   const saveKey = async (id: ProviderId) => {
     const key = (keyDraft[id] ?? '').trim();
@@ -103,9 +107,37 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
       else { setHfProgress(null); setHfMsg(e.message); }
     };
   };
+  const [pull, setPull] = useState<{ model: string; percent: number; label: string; bytes: string | null } | null>(null);
+  const [pullMsg, setPullMsg] = useState('');
+  const pullTypedModel = () => {
+    const v = validateModelName(d.model);
+    if ('error' in v) { setPullMsg(v.error); return; }
+    const model = v.model;
+    set('model', model);
+    setPullMsg('');
+    setPull({ model, percent: 0, label: `Downloading ${model}`, bytes: null });
+    ollamaModelPull(model, (e) => {
+      if (e.type === 'step') {
+        setPull({ model, percent: e.percent, label: e.label, bytes: progressText(e.completedBytes, e.totalBytes) });
+      } else if (e.type === 'done') {
+        setPull(null);
+        setPullMsg(`${model} downloaded and set as the agent model.`);
+        onModelChange?.(model);
+        onRefreshOllama?.();
+      } else if (e.type === 'cancelled') {
+        setPull(null); setPullMsg('Pull cancelled.');
+      } else {
+        setPull(null); setPullMsg(e.message);
+      }
+    }).catch((e) => { setPull(null); setPullMsg(e instanceof Error ? e.message : String(e)); });
+  };
   const [t] = useSpring(open ? 1 : 0, { stiffness: 380, damping: 28 });
   const first = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setD(settings); setTimeout(() => first.current?.focus(), 0); } }, [open, settings]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) { setD(settings); setPullMsg(''); setTimeout(() => first.current?.focus(), 0); }
+    wasOpen.current = open;
+  }, [open, settings]);
   if (!open && t < 0.01) return null;
   const tt = Math.max(0, Math.min(1, t));
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -131,9 +163,19 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
         <div className="pt-form">
           <div className="pt-section">Agent &amp; model</div>
           <label>Agent model
-            <span className="pt-pick"><Ring grow><input ref={first} value={d.model} spellCheck={false} onChange={(e) => set('model', e.target.value)} /></Ring>
-              <button type="button" className="pt-btn small" onClick={() => onRunSetup?.(false, true)}>Pull model</button></span>
-            <span className="pt-field-hint">Hermes 3 8B is the default agent. Pull downloads the model into Ollama.</span>
+            <span className="pt-pick"><Ring grow><input ref={first} value={d.model} spellCheck={false} placeholder="e.g. qwen3:8b"
+              onChange={(e) => set('model', e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!pull) pullTypedModel(); } }} /></Ring>
+              <button type="button" className="pt-btn small" disabled={!!pull} onClick={pullTypedModel}>{pull ? 'Pulling…' : 'Pull model'}</button></span>
+            <span className="pt-field-hint">Type any Ollama model (qwen3:8b, llama3.1:8b, gemma3:4b…) and Pull downloads exactly that into Ollama, then sets it as the agent model. Hermes 3 8B is the default.</span>
+            {pull && (
+              <div>
+                <div className="pt-field-hint">{pull.label} — {Math.round(pull.percent)}%{pull.bytes ? ` · ${pull.bytes}` : ''}</div>
+                <div className="pt-progress"><div className="pt-progress-bar" style={{ width: `${pull.percent}%` }} /></div>
+                <button type="button" className="pt-btn small" onClick={() => void ollamaSetupCancel()}>Cancel pull</button>
+              </div>
+            )}
+            {pullMsg && <span className="pt-field-hint">{pullMsg}</span>}
           </label>
           <div className="pt-models"><div className="pt-models-head"><span>Local AI setup</span>
             <span className="pt-pick">
@@ -266,6 +308,7 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
                 <button type="button" className="pt-btn small" disabled={upd.busy} onClick={checkUpd}>Check for updates</button>
               </span></div>
             <div className="pt-field-hint">{upd.msg || 'Updates come from GitHub Releases. The app checks once on launch and shows what is new.'}</div>
+            <div className="pt-field-hint">Hotfixes: small UI fixes auto-download from GitHub and apply on restart — no new version needed{hotfixId ? ` (hotfix #${hotfixId} applied)` : ''}. Native/Rust fixes still ship in a release.</div>
             {upd.update && parseReleaseNotes(upd.update.notes).map((sec) => (
               <div className="pt-update-notes" key={sec.title}>
                 <h4>{sec.title}</h4>

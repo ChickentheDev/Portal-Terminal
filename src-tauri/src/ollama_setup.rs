@@ -426,8 +426,32 @@ pub fn parse_pull_line(line: &str) -> Option<(String, Option<u64>, Option<u64>)>
     Some((status, completed, total))
 }
 
+/// Validate a user-typed Ollama model name (Settings Pull button).
+/// Accepts `qwen3:8b`, `llama3.1`, `hf.co/user/repo:Q4_K_M`; rejects
+/// empty/whitespace and cloud `provider:model` names (those need no pull).
+pub fn validate_model_name(raw: &str) -> Result<String, String> {
+    let model = raw.trim();
+    if model.is_empty() {
+        return Err("Type a model name first, e.g. qwen3:8b".into());
+    }
+    if model.chars().any(|c| c.is_whitespace()) {
+        return Err(format!("\"{model}\" has spaces — model names look like qwen3:8b"));
+    }
+    if let Some((provider, _)) = model.split_once(':') {
+        if matches!(provider.to_ascii_lowercase().as_str(),
+                    "anthropic" | "claude" | "google" | "gemini" | "groq" | "openai" | "chatgpt") {
+            return Err(format!("{model} is a cloud model — it needs an API key above, not a pull"));
+        }
+    }
+    let ok = model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | ':'));
+    if !ok || model.starts_with(['/', ':', '.', '-']) || model.ends_with(['/', ':']) || model.contains("..") {
+        return Err(format!("\"{model}\" is not a valid model name — try qwen3:8b"));
+    }
+    Ok(model.to_string())
+}
+
 fn pull_model(host: &str, port: u16, model: &str, on: &Channel<SetupEvent>,
-              cancel: &AtomicBool) -> Result<(), String> {
+              cancel: &AtomicBool, label: &str, base: f64, span: f64) -> Result<(), String> {
     let body = serde_json::json!({ "model": model, "stream": true }).to_string();
     let stream = http_request(host, port, "POST", "/api/pull", Some(&body), Duration::from_secs(5))
         .map_err(|e| format!("could not reach Ollama to pull {model}: {e}"))?;
@@ -455,8 +479,8 @@ fn pull_model(host: &str, port: u16, model: &str, on: &Channel<SetupEvent>,
                 let (done, all): (u64, u64) = layers.values()
                     .fold((0, 0), |(d, a), (c, t)| (d + c, a + t));
                 let frac = if all > 0 { done as f64 / all as f64 } else { 0.0 };
-                emit(on, "pull", format!("Downloading Hermes 3 8B ({model})"),
-                     30.0 + frac * 68.0,
+                emit(on, "pull", label.to_string(),
+                     base + frac * span,
                      if all > 0 { Some(done) } else { None },
                      if all > 0 { Some(all) } else { None },
                      Some(if st.is_empty() || st.starts_with("pulling ") { "Pulling model layers".into() } else { st }));
@@ -567,6 +591,54 @@ pub async fn ollama_setup_run(
     .map_err(|e| e.to_string())?
 }
 
+/// Pull exactly the model typed in Settings (not the Hermes setup flow):
+/// streams /api/pull progress inline, no install overlay. Starts Ollama
+/// first if it is installed but stopped.
+#[tauri::command]
+pub async fn ollama_model_pull(
+    state: State<'_, AppState>,
+    model: String,
+    on_event: Channel<SetupEvent>,
+) -> Result<(), String> {
+    let model = validate_model_name(&model)?;
+    let host_raw = { state.settings.lock().unwrap().host.clone() };
+    let cancel = state.ollama_cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = (|| -> Result<(), String> {
+            let (host, port, local) = parse_host(&host_raw);
+            if http_get_json(&host, port, "/api/version").is_none() {
+                if local && find_binary().is_some() {
+                    emit(&on_event, "start", "Starting Ollama", 2.0, None, None, None);
+                    start_ollama()?;
+                    wait_running(&host, port, &cancel, 60)?;
+                } else {
+                    return Err(format!(
+                        "Ollama is not answering at {host}:{port} — install/start it first (Local AI setup below), then pull {model}"));
+                }
+            }
+            emit(&on_event, "pull", format!("Downloading {model}"), 0.0, None, None,
+                 Some("Pulling from Ollama".into()));
+            pull_model(&host, port, &model, &on_event, &cancel,
+                       &format!("Downloading {model}"), 0.0, 100.0)?;
+            let st = status(&host_raw, &model);
+            if !st.model_present {
+                return Err(format!("{model} still is not in Ollama after the pull — check the name and disk space, then retry"));
+            }
+            emit(&on_event, "ready", "Ready", 100.0, None, None, Some(format!("{model} is ready")));
+            Ok(())
+        })();
+        match &result {
+            Ok(()) => { let _ = on_event.send(SetupEvent::Done); }
+            Err(e) if e == "cancelled" => { let _ = on_event.send(SetupEvent::Cancelled); }
+            Err(e) => { let _ = on_event.send(SetupEvent::Error { message: e.clone() }); }
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn run_setup(host_raw: &str, model: &str, reinstall: bool, repull: bool,
              on: &Channel<SetupEvent>, cancel: &Arc<AtomicBool>) -> Result<(), String> {
     let result = (|| -> Result<(), String> {
@@ -593,7 +665,7 @@ fn run_setup(host_raw: &str, model: &str, reinstall: bool, repull: bool,
         if repull || !st.model_present {
             emit(on, "pull", format!("Downloading Hermes 3 8B ({model})"), 30.0, None, None,
                  Some("About 4.7 GB — this is the long part".into()));
-            pull_model(&host, port, model, on, cancel)?;
+            pull_model(&host, port, model, on, cancel, &format!("Downloading Hermes 3 8B ({model})"), 30.0, 68.0)?;
         }
         let st = status(host_raw, model);
         if !st.model_present {
@@ -629,6 +701,18 @@ mod tests {
         assert!(model_matches(&models, "hermes3"));
         assert!(!model_matches(&models, "hermes3:70b"));
         assert!(!model_matches(&models, "mistral"));
+    }
+
+    #[test]
+    fn typed_model_names() {
+        assert_eq!(validate_model_name("  qwen3:8b ").unwrap(), "qwen3:8b");
+        assert_eq!(validate_model_name("llama3.1").unwrap(), "llama3.1");
+        assert_eq!(validate_model_name("hf.co/user/repo:Q4_K_M").unwrap(), "hf.co/user/repo:Q4_K_M");
+        assert!(validate_model_name("").is_err());
+        assert!(validate_model_name("   ").is_err());
+        assert!(validate_model_name("qwen 3").is_err());
+        assert!(validate_model_name("anthropic:claude-sonnet-4-5").is_err());
+        assert!(validate_model_name("../etc").is_err());
     }
 
     #[test]

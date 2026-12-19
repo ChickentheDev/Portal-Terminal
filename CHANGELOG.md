@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Hotfix channel — UI fixes without a new version (Sam, 2026-12-19):** on launch the app checks `hotfix.json` on GitHub main; a newer hotfix id downloads its UI bundle, verifies sha256, and stores it — a toast offers Apply now (reload) or it applies on next restart, with a one-time "Hotfix applied" toast. Bundle loads via a `hotfix://` protocol (CSP stays strict). Publish with `node tools/publish-hotfix.mjs bundle.js "notes"` + push (docs/hotfixes.md). Honest limit, stated in Settings: hotfixes are JS/CSS in the webview — Rust/native fixes still need a release.
+
+### Fixed
+- **Pull model pulls what you typed (Sam, 2026-12-19):** Settings → Agent model → **Pull model** used to ignore the field and open the first-run Hermes install overlay. It now trims/validates the typed name (empty field, spaces, and cloud `provider:model` names get an inline hint), streams Ollama `/api/pull` progress inline in Settings (percent + GB, cancel), starts Ollama first if installed but stopped, and on success sets the pulled model as the agent model immediately. No setup overlay. Reinstall/Re-pull under Local AI setup still run the Hermes setup flow.
+
 ## v0.4.4 — 2026-12-19
 
 ### Added

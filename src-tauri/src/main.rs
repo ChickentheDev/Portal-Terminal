@@ -7,6 +7,7 @@ mod commands;
 mod ollama_setup;
 mod huggingface;
 mod providers;
+mod hotfix;
 
 use portal_core::PtyManager;
 use std::path::PathBuf;
@@ -66,6 +67,17 @@ fn main() {
     #[cfg(unix)]
     let pty_for_signals = pty.clone();
     tauri::Builder::default()
+        // Hotfix bundle protocol: serves the sha256-verified stored UI
+        // bundle (hotfix.rs) so CSP needs no unsafe-inline/eval.
+        .register_uri_scheme_protocol("hotfix", |_ctx, request| {
+            let (status, mime, body) = hotfix::serve_bundle(request.uri().path());
+            tauri::http::Response::builder()
+                .status(status)
+                .header("Content-Type", mime)
+                .header("Cache-Control", "no-store")
+                .body(body)
+                .unwrap()
+        })
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -118,6 +130,7 @@ fn main() {
             ollama_setup::ollama_start,
             ollama_setup::ollama_setup_run,
             ollama_setup::ollama_setup_cancel,
+            ollama_setup::ollama_model_pull,
             chat::chats_list,
             chat::chats_create,
             chat::chats_get,
@@ -139,6 +152,8 @@ fn main() {
             huggingface::hf_files,
             huggingface::hf_download,
             huggingface::hf_cancel,
+            hotfix::hotfix_status,
+            hotfix::hotfix_check,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

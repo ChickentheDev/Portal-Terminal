@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, progressText, stepIndex } from '../ollama';
+import { formatBytes, progressText, stepIndex, validateModelName } from '../ollama';
 import { mockSetupView } from '../../components/OllamaSetup';
 
 describe('ollama setup formatting', () => {
@@ -20,6 +20,16 @@ describe('ollama setup formatting', () => {
     expect(stepIndex('install')).toBeLessThan(stepIndex('start'));
     expect(stepIndex('start')).toBeLessThan(stepIndex('pull'));
     expect(stepIndex('pull')).toBeLessThan(stepIndex('ready'));
+  });
+
+  it('typed model pull validation', () => {
+    expect(validateModelName('  qwen3:8b ')).toEqual({ model: 'qwen3:8b' });
+    expect(validateModelName('llama3.1')).toEqual({ model: 'llama3.1' });
+    expect(validateModelName('hf.co/user/repo:Q4_K_M')).toEqual({ model: 'hf.co/user/repo:Q4_K_M' });
+    expect(validateModelName('')).toHaveProperty('error');
+    expect(validateModelName('   ')).toHaveProperty('error');
+    expect(validateModelName('qwen 3')).toHaveProperty('error');
+    expect(validateModelName('anthropic:claude-sonnet-4-5')).toHaveProperty('error');
   });
 
   it('mock views cover consent/installing/pulling/error', () => {
