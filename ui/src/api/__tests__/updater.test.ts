@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { checkGithubRelease, compareVersions, parseReleaseNotes } from '../updater';
+import { checkForUpdate, checkGithubRelease, compareVersions, parseReleaseNotes } from '../updater';
+
+const signedCheck = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/plugin-updater', () => ({ check: signedCheck }));
+vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.4.0' }));
 
 describe('compareVersions', () => {
   it('orders releases', () => {
@@ -66,5 +70,45 @@ describe('checkGithubRelease fallback', () => {
   it('fails soft offline', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect((await checkGithubRelease('0.4.0')).status).toBe('unavailable');
+  });
+});
+
+describe('checkForUpdate signed-feed short-circuit (Sam 0.4.0 -> v0.4.1)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); signedCheck.mockReset(); });
+
+  const githubLatest = (tag: string) => vi.fn(async () => ({
+    ok: true,
+    json: async () => ({
+      tag_name: tag,
+      body: '## Features\n- Update notification\n## Hotfixes\n- No double replies',
+      html_url: `https://github.com/ChickentheDev/Portal-Terminal/releases/tag/${tag}`,
+    }),
+  }));
+
+  it('falls back to GitHub when signed check returns null but v0.4.1 exists', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+    signedCheck.mockResolvedValue(null);
+    vi.stubGlobal('fetch', githubLatest('v0.4.1'));
+    const r = await checkForUpdate();
+    expect(r.status).toBe('available');
+    if (r.status === 'available') {
+      expect(r.update.version).toBe('0.4.1');
+      expect(r.update.currentVersion).toBe('0.4.0');
+      expect(r.update.source).toBe('github');
+    }
+  });
+
+  it('falls back to GitHub when signed check throws (latest.json 404)', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+    signedCheck.mockRejectedValue(new Error('Could not fetch a valid release JSON from the remote'));
+    vi.stubGlobal('fetch', githubLatest('v0.4.1'));
+    expect((await checkForUpdate()).status).toBe('available');
+  });
+
+  it('reports current when signed null and GitHub latest is not newer', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+    signedCheck.mockResolvedValue(null);
+    vi.stubGlobal('fetch', githubLatest('v0.4.0'));
+    expect((await checkForUpdate()).status).toBe('current');
   });
 });

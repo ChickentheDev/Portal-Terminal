@@ -125,7 +125,16 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     const u = await check();
-    if (!u) return { status: 'current' };
+    // Null only means the signed feed offered nothing — while latest.json is
+    // dormant (or stale), a newer GitHub release can still exist. Fall
+    // through to the Releases API instead of reporting "current" blind;
+    // that short-circuit is why 0.4.0 builds said "no new releases" with
+    // v0.4.1 published. Fallback 'current'/'unavailable' both mean current
+    // here: the signed feed already answered successfully.
+    if (!u) {
+      const fb = await checkGithubRelease(currentVersion);
+      return fb.status === 'available' ? fb : { status: 'current' };
+    }
     const releaseUrl = `${RELEASES_URL}/tag/v${u.version}`;
     return {
       status: 'available',

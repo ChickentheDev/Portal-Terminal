@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Update check said "no new releases" with v0.4.1 published (Sam, 2026-12-19):** a null result from the signed updater feed short-circuited to "current" without running the GitHub Releases fallback. Null now falls through to the fallback; only a fallback with nothing newer reports current. Regression tests mock the 0.4.0 -> v0.4.1 payload for both the null and latest.json-404 paths. Note builds stamped 0.4.0 from before the fallback existed cannot self-notify — manual download once, future builds notify.
+
 ## v0.4.1 — 2026-12-19
 
 ### Fixed
