@@ -162,13 +162,13 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
                 </GlassPanel>
               )}
             </div>
-          </div>
           <GlassPanel as="button" className={`pt-send ${p.working ? 'stop' : ''}`} radius={corner('pill')} interactive order={3} tint={ui.solidTint} strength={0.6} bezel={8} shadow={0.25}
             onClick={p.working ? p.onStop : send} aria-label={p.working ? 'Stop' : 'Send'} title={p.working ? 'Stop' : 'Send'}>
             {p.working
               ? <svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="1.5" /></svg>
               : <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>}
           </GlassPanel>
+          </div>
         </GlassPanel>
         <div className="pt-hint">Enter to send, Shift+Enter for a new line. Commands run on this computer.</div>
       </div>

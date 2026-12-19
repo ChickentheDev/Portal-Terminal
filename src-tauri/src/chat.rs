@@ -194,6 +194,28 @@ pub struct ToolCall {
 
 const TOOL_PROTOCOL: &str = "\n\nTOOL USE — you can act on this computer. When the user asks you to look at, find, run, read, or change anything, DO it with a tool instead of telling the user commands to run.\nEmit exactly one tool call per reply as a fenced block:\n```tool\n{\"name\":\"run_command\",\"command\":\"ls ~/Documents/*.blend\"}\n```\nTools: run_command {command}, file_read {path}, file_list {path}, file_write {path, content}, file_edit {path, find, replace}. Paths are relative to the working directory unless absolute. After a tool call, stop and wait — the result comes back as a [tool result] message, then continue or answer. Never put shell commands in ```bash blocks as instructions for the user; use run_command. Plain text with no tool block is your final answer.";
 
+/// Mode-aware access instructions appended to the system prompt. Full-Access
+/// must read as unrestricted or small models ask permission / invent path
+/// limits (Sam, 2026-12-19: Full-Access still asked, then claimed Documents
+/// was outside the working directory).
+pub fn access_prompt(mode: &str) -> &'static str {
+    match mode {
+        "full" | "auto" => "\nACCESS MODE: Full-Access. The user has granted unrestricted access to this computer. NEVER ask for confirmation or permission — just execute with a tool immediately. You may read, write, move, zip, and run commands anywhere on this machine, including ~/Documents, ~/Downloads, and any absolute path; nothing is 'outside the working directory' and no folder needs extra permission. If a tool errors, try another approach yourself instead of asking the user.",
+        "approve" => "\nACCESS MODE: Approve for me. Safe actions run automatically; destructive, network, or privilege actions ask the user first via an approval card. Do not ask permission in text — emit the tool call and the app handles approval.",
+        _ => "\nACCESS MODE: Ask for approval. Emit tool calls directly; the app shows the user an approval card before anything runs. Do not ask permission in text.",
+    }
+}
+
+/// True when a plain-text reply is asking permission / claiming it cannot
+/// access something instead of emitting a tool call.
+pub fn asks_permission(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["confirm if", "please confirm", "shall i", "should i proceed", "okay for me to",
+     "ok for me to", "permission", "unable to access", "cannot access", "can't access",
+     "outside the working directory", "outside your working directory"]
+        .iter().any(|p| t.contains(p))
+}
+
 fn tool_defs() -> Value {
     let f = |name: &str, desc: &str, props: Value, req: Value| json!({
         "type": "function",
@@ -291,9 +313,15 @@ fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
-/// Resolve a tool path inside the working dir; absolute paths allowed only
-/// under home. Secrets and VCS/dependency dirs are always refused.
+/// Resolve a tool path. Ask/Approve: inside working dir or home only.
+/// Full-Access: any path on the machine. Credential stores (.ssh/.aws/.gnupg
+/// and secret-named files) stay refused for file tools in every mode —
+/// run_command is unrestricted in Full-Access regardless.
 fn safe_path(cwd: &Path, raw: &str) -> Result<PathBuf, String> {
+    safe_path_mode(cwd, raw, "ask")
+}
+
+pub fn safe_path_mode(cwd: &Path, raw: &str, mode: &str) -> Result<PathBuf, String> {
     let p = expand_home(raw);
     let joined = if p.is_absolute() { p } else { cwd.join(p) };
     // Lexical normalization (no filesystem access needed for new files).
@@ -306,12 +334,13 @@ fn safe_path(cwd: &Path, raw: &str) -> Result<PathBuf, String> {
         }
     }
     let home = dirs_home().unwrap_or_else(|| cwd.to_path_buf());
-    if !norm.starts_with(cwd) && !norm.starts_with(&home) {
+    let unrestricted = matches!(mode, "full" | "auto");
+    if !unrestricted && !norm.starts_with(cwd) && !norm.starts_with(&home) {
         return Err(format!("path outside working directory/home: {raw}"));
     }
     for part in norm.components() {
         let s = part.as_os_str().to_string_lossy();
-        if matches!(s.as_ref(), ".git" | "node_modules" | "dist" | ".ssh" | ".aws" | ".gnupg") {
+        if matches!(s.as_ref(), ".ssh" | ".aws" | ".gnupg") || (!unrestricted && matches!(s.as_ref(), ".git" | "node_modules" | "dist")) {
             return Err(format!("refusing to touch {s}"));
         }
     }
@@ -409,7 +438,7 @@ fn run_shell(command: &str, cwd: &Path, timeout_s: u64, stop: &AtomicBool) -> To
     }
 }
 
-fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) -> ToolOutcome {
+fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, mode: &str) -> ToolOutcome {
     let arg = |k: &str| call.args.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
     match call.name.as_str() {
         "run_command" => {
@@ -419,7 +448,7 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) 
             }
             run_shell(&command, cwd, timeout_s, stop)
         }
-        "file_read" => match safe_path(cwd, &arg("path")) {
+        "file_read" => match safe_path_mode(cwd, &arg("path"), mode) {
             Ok(p) => match std::fs::read_to_string(&p) {
                 Ok(text) => ToolOutcome { result: truncate(&text, 20_000), card: None },
                 Err(e) => ToolOutcome { result: format!("error reading {}: {e}", p.display()), card: None },
@@ -428,7 +457,7 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) 
         },
         "file_list" => {
             let raw = arg("path");
-            match safe_path(cwd, if raw.is_empty() { "." } else { &raw }) {
+            match safe_path_mode(cwd, if raw.is_empty() { "." } else { &raw }, mode) {
                 Ok(p) => match std::fs::read_dir(&p) {
                     Ok(entries) => {
                         let mut names: Vec<String> = entries.flatten().map(|e| {
@@ -443,7 +472,7 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) 
                 Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
             }
         }
-        "file_write" => match safe_path(cwd, &arg("path")) {
+        "file_write" => match safe_path_mode(cwd, &arg("path"), mode) {
             Ok(p) => {
                 if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
                 match std::fs::write(&p, arg("content")) {
@@ -453,7 +482,7 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool) 
             }
             Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
         },
-        "file_edit" => match safe_path(cwd, &arg("path")) {
+        "file_edit" => match safe_path_mode(cwd, &arg("path"), mode) {
             Ok(p) => {
                 let find = arg("find");
                 match std::fs::read_to_string(&p) {
@@ -637,7 +666,7 @@ pub fn chat_send(
     chat.updated_at = now_ms();
     write_chat(&chat)?;
 
-    let system = format!("{instructions}{TOOL_PROTOCOL}\nWorking directory: {}", cwd.display());
+    let system = format!("{instructions}{TOOL_PROTOCOL}{}\nWorking directory: {}", access_prompt(&auto_mode), cwd.display());
     let mut history = vec![json!({ "role": "system", "content": system })];
     for m in &chat.messages {
         let role = match m.get("role").and_then(|r| r.as_str()) {
@@ -676,6 +705,7 @@ pub fn chat_send(
             }
         };
         let mut final_reply = String::new();
+        let mut nudges = 0usize;
         let mut error: Option<String> = None;
 
         'rounds: for round in 0..max_steps {
@@ -691,6 +721,15 @@ pub fn chat_send(
             let calls = parse_tool_calls(&reply, &native);
             let visible = visible_text(&reply);
             if calls.is_empty() {
+                // Full-Access: a permission-asking / can't-access reply is a
+                // model failure, not a final answer — push it to act.
+                if matches!(auto_mode.as_str(), "full" | "auto") && asks_permission(&visible) && nudges < 2 {
+                    nudges += 1;
+                    history.push(json!({ "role": "assistant", "content": visible }));
+                    history.push(json!({ "role": "user", "content":
+                        "[system] Full-Access is on: you already have unrestricted permission and filesystem access. Do not ask, do not claim a folder is outside the working directory. Execute the user's request now with a tool call." }));
+                    continue;
+                }
                 final_reply = visible;
                 break;
             }
@@ -745,7 +784,7 @@ pub fn chat_send(
                     continue;
                 }
                 let _ = on_event.send(ChatEvent::Running { command: Some(label.clone()) });
-                let outcome = execute_tool(call, &cwd, timeout_s, &stop);
+                let outcome = execute_tool(call, &cwd, timeout_s, &stop, &auto_mode);
                 let _ = on_event.send(ChatEvent::Running { command: None });
                 if let Some(card) = outcome.card {
                     persist(card.clone());
@@ -977,6 +1016,27 @@ mod tests {
         assert!(mode_needs_approval("approve", &bad));
         assert!(mode_needs_approval("approve", &net));
         assert!(!mode_needs_approval("full", &bad));
+    }
+
+    #[test]
+    fn full_access_paths_unrestricted_but_secrets_refused() {
+        let cwd = Path::new("/home/sam");
+        // Sam's case: Documents under home, plus truly outside home.
+        assert!(safe_path_mode(cwd, "~/Documents/sensr1MK4.blend", "full").is_ok());
+        assert!(safe_path_mode(cwd, "/etc/hosts", "full").is_ok());
+        assert!(safe_path_mode(cwd, "/etc/hosts", "approve").is_err());
+        assert!(safe_path_mode(cwd, "/etc/hosts", "ask").is_err());
+        assert!(safe_path_mode(cwd, "~/.ssh/id_rsa", "full").is_err());
+        assert!(safe_path_mode(cwd, ".env", "full").is_err());
+    }
+
+    #[test]
+    fn full_access_prompt_and_permission_detection() {
+        assert!(access_prompt("full").contains("NEVER ask"));
+        assert!(access_prompt("ask").contains("approval card"));
+        assert!(asks_permission("Can you please confirm if it's okay for me to proceed?"));
+        assert!(asks_permission("I am unable to access the required folder as it is outside the working directory."));
+        assert!(!asks_permission("Zipped both files into blends.zip."));
     }
 
     #[test]
