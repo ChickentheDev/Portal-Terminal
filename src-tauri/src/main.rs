@@ -56,6 +56,8 @@ fn main() {
     let pty_for_signals = pty.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(move |app| {
             #[cfg(unix)]
             install_signal_handler(app.handle().clone(), pty_for_signals);

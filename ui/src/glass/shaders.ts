@@ -55,9 +55,9 @@ void main(){
     // black base + a subtle accent glow (0.1.1 brand: black / white / orange)
     vec3 warm = uAccent * vec3(1.0, 0.78, 0.62);          // deeper, redder tone of the accent
     col = uBase;
-    col += uAccent * 0.30 * blob(q, vec2(0.18 + 0.06*sin(t*1.3), 0.26 + 0.05*cos(t)), 0.32);
-    col += warm * 0.18 * blob(q, vec2(0.80 + 0.05*cos(t*0.9), 0.78 + 0.05*sin(t*1.1)), 0.30);
-    col += uAccent * 0.06 * blob(q, vec2(0.55 + 0.08*sin(t*0.7), 0.45), 0.40);
+    col += uAccent * 0.16 * blob(q, vec2(0.18 + 0.06*sin(t*1.3), 0.26 + 0.05*cos(t)), 0.32);
+    col += warm * 0.10 * blob(q, vec2(0.80 + 0.05*cos(t*0.9), 0.78 + 0.05*sin(t*1.1)), 0.30);
+    col += uAccent * 0.03 * blob(q, vec2(0.55 + 0.08*sin(t*0.7), 0.45), 0.40);
     col *= 0.88 + 0.24 * noise(q*6.0 + t);
     // dot grid every 28px + diagonal hairlines: makes refraction legible
     vec2 g = mod(p, 28.0) - 14.0;
@@ -241,7 +241,7 @@ void main(){
   // specular (anim.z, default 0) only strengthens that same uniform hairline.
   float rimLine = smoothstep(1.4, 0.0, abs(inner - 0.75));
   rc *= 1.0 - 0.10 * smoothstep(bezel, 0.0, inner);      // faint, uniform edge darkening
-  rc = mix(rc, vec3(0.62), rimLine * (0.10 + 0.08 * anim.z));   // thin neutral hairline, no hot spots
+  rc = mix(rc, vec3(0.72), rimLine * (0.20 + 0.16 * anim.z));   // thin neutral hairline, no hot spots (raised Sam 2026-12-19: 0.10 was invisible on black)
   float a = alpha + shadow * (1.0 - alpha);
   o = vec4(rc * alpha, a);                               // premultiplied; shadow is black
 }

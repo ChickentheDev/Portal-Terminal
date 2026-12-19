@@ -3,6 +3,13 @@
 ## v0.4.0-dev2 (in progress) — 2026-12-12
 
 ### Added
+- **Auto-update (Sam, 2026-12-19):** `tauri-plugin-updater` + `tauri-plugin-process` wired to GitHub Releases (`releases/latest/download/latest.json`), quiet check 4s after launch with a glass install banner, plus manual **Settings → Updates & about → Check for updates** with install/restart. Release CI signs updater artifacts (macOS `.app.tar.gz`, Linux `.AppImage`) and publishes merged `latest.json` when the `TAURI_SIGNING_PRIVATE_KEY` repo secret is set; until then it builds unsigned installers with a warning so releases keep working. Public key committed in `tauri.conf.json`; private key is not in the repo — setup in `docs/auto-update.md`.
+- **Settings reorganized (Sam, 2026-12-19):** fields grouped into Agent & model / Terminal / Appearance / Slash commands / Updates & about; sidebar Settings button is now a glass pill like New chat / Chats / Files.
+
+### Changed
+- **Glass is visible on black (Sam, 2026-12-19):** backdrop switched `solid` → `aurora` (black brand surface with subtle orange glow, dot grid and diagonal hairlines the refraction can bend; still unless Animated backdrop is on), dark panel/pane tints lightened (0.5→0.30 / 0.66→0.45), default edge hairline raised (`specular` 0→0.7, shader hairline 0.10→0.20+). Solid pure-black backdrop + 50% black tint + no hairline was why panels read as flat black. Local deviation from the verbatim portal-glass copy, noted in `ui/src/glass/README.md`.
+
+### Added
 - **GitHub Actions release workflow (macOS + Linux):** added `.github/workflows/release.yml` (runs on `v*` tag pushes or manual dispatch with a `tag` input) and `dmg`/`app` to `bundle.targets` in `tauri.conf.json` (with the existing `icon.icns`). It builds macOS `.dmg` + zipped `.app` on `macos-latest` (Apple Silicon) and Linux `.deb`/`.rpm`/`.AppImage` on `ubuntu-22.04` (x86_64), then uploads them to the matching GitHub release. macOS builds are not Developer ID signed/notarized yet.
 - **Tab/session restore (`session_get` / `session_set` / `term_cwd`):** `portal-core::session` now loads and atomically saves `session.json` (tmp+rename, missing cwds fall back to `startDir`/`$HOME`, split partners are never saved). `term_cwd` reads `/proc/<pid>/cwd` on Linux (`lsof` fallback on macOS). `PortalShell` restores saved tabs and active tab on boot and persists changes (debounced + `beforeunload`).
 - **Split panes inherit cwd & focused close:** splitting a terminal (`Ctrl+Shift+D`) opens the right pane in the focused pane's live working directory and shell. `Ctrl+Shift+W` closes the focused pane when split, or the tab when single.

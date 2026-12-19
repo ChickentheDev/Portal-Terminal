@@ -32,7 +32,8 @@ export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
   interactive?: boolean;
   /** 0..1, fades the glass (use for enter/exit animations). */
   opacity?: number;
-  /** Strength of the thin neutral edge hairline, 0..1. Default 0 (baseline hairline only). No glint/specular highlight since 0.1.2. */
+  /** Strength of the thin neutral edge hairline, 0..1. Default 0.7 (Sam, 2026-12-19: at 0 the
+   *  edge vanished on the black brand surface). Still uniform, no directional glint. */
   specular?: number;
   /** Drop shadow strength 0..1. */
   shadow?: number;
@@ -48,7 +49,7 @@ export interface GlassPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
 export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function GlassPanel(props, fwdRef) {
   const {
     as = 'div', radius = 16, tint = 'rgba(14,18,24,0.36)', strength = 1, bezel, chroma = 0.32, frost = 0.35,
-    merge = 0, group, layer = 0, order = 0, interactive = false, opacity = 1, specular = 0, shadow = 0.35, hidden = false, focusRing = false,
+    merge = 0, group, layer = 0, order = 0, interactive = false, opacity = 1, specular = 0.7, shadow = 0.35, hidden = false, focusRing = false,
     className, style, children, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, ...rest
   } = props;
   const ctx = useGlassContext();
@@ -110,7 +111,7 @@ export const GlassPanel = forwardRef<HTMLElement, GlassPanelProps>(function Glas
   useSquircle(elRef, {
     radius, mode: 'paint', enabled: fallback,
     fill: (elStyle as any)['--pg-fb-tint'],
-    border: '1px rgba(255,255,255,0.10)', // uniform neutral hairline, no top gloss
+    border: '1px rgba(255,255,255,0.18)', // uniform neutral hairline, no top gloss
   });
   const cls = ['pg-panel', fallback ? 'pg-fallback' : '', interactive ? 'pg-interactive' : '', className ?? ''].filter(Boolean).join(' ');
   const el = React.createElement(as, { ...rest, ...handlers, ref: setRef, className: cls, style: elStyle, 'data-glass': layer >= 1 ? 'overlay' : 'base',

@@ -48,6 +48,8 @@
 .pt-item.active, .pt-item:hover { background: rgba(255,255,255,.07); color: var(--pt-fg); }
 .pt-empty-note { padding: 10px 8px; font-size: 12.5px; color: var(--pt-fg3); }
 .pt-side-bottom { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--pt-line); }
+.pt-settings-btn { padding: 5px 14px; font-size: 12.5px; color: var(--pt-fg); --pt-r: var(--radius-pill); white-space: nowrap; }
+.pt-settings-btn:hover { color: var(--pt-fg); }
 .pt-status { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--pt-fg2); min-width: 0; }
 .pt-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--pg-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--pg-accent) 60%, transparent); flex: none; }
 
@@ -235,7 +237,12 @@
 .pt-form label.pt-check .pt-field-hint { flex-basis: 100%; padding-left: 22px; }
 .pt-check input { accent-color: var(--pg-accent); margin: 0; }
 .pt-field-hint { font-size: 11.5px; color: var(--pt-fg3); }
-.pt-section { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--pt-fg3); padding-top: 4px; border-top: 1px solid var(--pt-line); }
+.pt-section { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--pt-fg2); padding-top: 10px; border-top: 1px solid var(--pt-line); }
+.pt-form > .pt-section:first-child { padding-top: 0; border-top: 0; }
+.pt-checks { display: flex; flex-direction: column; gap: 8px; }
+.pt-update-banner { position: fixed; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; color: var(--pt-fg); max-width: min(460px, 92vw); }
+.pt-update-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.pt-update-text span { font-size: 12px; color: var(--pt-fg2); }
 .pt-models { display: flex; flex-direction: column; gap: 6px; padding: 10px; --pt-r: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--pt-line); }
 .pt-models-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--pt-fg2); }
 .pt-snippet { display: grid; grid-template-columns: 140px 1fr auto; gap: 6px; }
@@ -322,8 +329,10 @@
 .pt-models,
 .pt-about { border-radius: var(--pt-r, var(--radius-lg)); --pt-sq-rule: 1; }
 
-/* Solid app background (Sam): beats glass.css's fallback radial gradients. Orange is accent-only. */
-.pg-root.pt-glass-root { background: var(--pg-base); }
+/* App background (Sam, 2026-12-19): aurora backdrop so the glass has something to refract.
+   WebGL mode paints it in the shader; this only shows in fallback mode, where glass.css's
+   .pg-bd-aurora radial gradients apply. Do not force solid --pg-base here — that was why
+   the glass read as flat black. */
 .pt-git-dir { color: var(--pt-fg3); font-size: 8px; }
 
 /* header cwd chip: the path ellipsizes, the git summary (branch ↑ahead ↓behind ●dirty) never does */

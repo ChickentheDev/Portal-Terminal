@@ -8,7 +8,8 @@ import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, ch
 import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/xterm';
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
-import { GlassProvider, useGlass, useSpring } from '../glass';
+import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
+import { checkForUpdate, type AvailableUpdate } from '../api/updater';
 import { ChatPanel } from './ChatPanel';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 import type { BlockInfo, PaneHandle, PaneShortcut } from './GlassTerminal';
@@ -17,6 +18,7 @@ import { Sidebar } from './Sidebar';
 import { TerminalPanel, type PaneInfo, type TabState } from './TerminalPanel';
 import { accentRgba, glassTheme, themeVars, tint } from './themes';
 import { SettingsModal, glassPrefs } from './SettingsModal';
+import { corner } from './corners';
 import { MONO_STACKS } from '../terminal/themes';
 import { UiCtx, type UiTokens } from './uiContext';
 import type { ChatMsg } from './preview';
@@ -88,10 +90,14 @@ export function PortalShell(props: PortalShellProps) {
   const ready = !!settings && loaded;
   const g = settings ? glassTheme(settings) : null;
   const gp = settings ? glassPrefs(settings) : null;
+  // backdrop="aurora" (Sam, 2026-12-19): solid pure-black gave the glass nothing to
+  // refract — panels read as flat black. Aurora is the shader's black brand surface
+  // with a subtle accent glow + dot grid/hairlines; still unless Animated backdrop
+  // is on in Settings, so an idle terminal still idles the GPU.
   return (
     <>
       {ready && settings && g && gp && (
-        <GlassProvider className="pt-glass-root" backdrop="solid" accent={g.accent} onAccent={g.onAccent} base={g.base} glass={effectiveGlass(props.glass ?? gp.glass, props.reducedMotion === true || gp.reduceMotion)}
+        <GlassProvider className="pt-glass-root" backdrop="aurora" accent={g.accent} onAccent={g.onAccent} base={g.base} glass={effectiveGlass(props.glass ?? gp.glass, props.reducedMotion === true || gp.reduceMotion)}
           reducedMotion={props.reducedMotion ?? (gp.reduceMotion ? true : 'auto')}
           staticBackdrop={!gp.animatedBackdrop} style={themeVars(g) as React.CSSProperties}>
           <Shell {...props} settings={settings} info={info} setSettings={save} />
@@ -108,9 +114,11 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const { mode } = useGlass();
   const g = glassTheme(settings);
   const tokens = useMemo<UiTokens>(() => ({
-    panelTint: g.light ? 'rgba(255,255,255,0.40)' : tint(g, settings.theme === 'dark' ? 0.5 : 0.34),
-    paneTint: g.light ? 'rgba(255,255,255,0.62)' : tint(g, settings.theme === 'dark' ? 0.66 : 0.58),
-    chipTint: g.light ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)',
+    // Dark tints lightened (Sam, 2026-12-19) so the aurora backdrop shows through the
+    // glass and the rim refraction has something to bend; was panel 0.5 / pane 0.66 black.
+    panelTint: g.light ? 'rgba(255,255,255,0.40)' : tint(g, settings.theme === 'dark' ? 0.30 : 0.26),
+    paneTint: g.light ? 'rgba(255,255,255,0.62)' : tint(g, settings.theme === 'dark' ? 0.45 : 0.42),
+    chipTint: g.light ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)',
     modalTint: g.light ? 'rgba(250,250,252,0.92)' : tint(g, 0.9),
     overlayTint: g.light ? 'rgba(250,250,252,0.86)' : tint(g, 0.82),
     activeTint: accentRgba(g, 0.2), dropTint: accentRgba(g, 0.55), solidTint: accentRgba(g, 1), accent: g.accent,
@@ -138,6 +146,20 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const flash = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast((x) => (x === t ? null : x)), 2200); }, []);
+  // Auto-update: one quiet check on launch (installed app only); banner only if a
+  // newer signed release exists. Manual check lives in Settings > Updates & about.
+  const [update, setUpdate] = useState<AvailableUpdate | null>(null);
+  const [updBusy, setUpdBusy] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => { void checkForUpdate().then((r) => { if (r.status === 'available') setUpdate(r.update); }); }, 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+  const installUpdate = async () => {
+    if (!update) return;
+    setUpdBusy(true);
+    try { await update.install(); }
+    catch (e) { setUpdBusy(false); flash(`Update failed: ${e instanceof Error ? e.message : String(e)}`); }
+  };
 
   // ---- terminals -------------------------------------------------------------
   const [tabs, setTabs] = useState<TabState[]>([]);
@@ -604,6 +626,13 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           <div className="pt-badge">{props.badge !== undefined ? props.badge : 'browser preview · mock PTY'}{renderer ? ` · xterm ${renderer}` : ''} · glass {mode}</div>
         )}
         {toast && <div className="pt-toast" role="status">{toast}</div>}
+        {update && (
+          <GlassPanel layer={1} className="pt-update-banner" radius={corner('xl')} tint={tokens.overlayTint} strength={1} bezel={14} chroma={0.3} frost={3} shadow={0.5} role="status">
+            <div className="pt-update-text"><b>Portal Terminal {update.version} is available</b><span>You have {update.currentVersion}. Installs in place, then restarts.</span></div>
+            <button className="pt-btn" disabled={updBusy} onClick={() => setUpdate(null)}>Later</button>
+            <button className="pt-btn solid" disabled={updBusy} onClick={installUpdate}>{updBusy ? 'Installing…' : 'Install & restart'}</button>
+          </GlassPanel>
+        )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
         <SettingsModal open={settingsOpen} settings={settings} onClose={() => setSettingsOpen(false)} onSave={props.setSettings} flash={flash} version={info?.version} glassActive={mode} />
       </div>

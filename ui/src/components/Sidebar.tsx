@@ -152,7 +152,8 @@ export function Sidebar({ width, model, chats: allChats, loadDir, treeKey, git, 
       )}
       <div className="pt-side-bottom">
         <span className="pt-status" title="Ollama connection (dev4)"><i />{model}</span>
-        <button className="pt-link" onClick={onOpenSettings} title="Settings (Ctrl+,)">Settings</button>
+        <GlassPanel as="button" className="pt-settings-btn" radius={corner('pill')} interactive order={2} tint={ui.chipTint} strength={0.9} bezel={9} shadow={0.2}
+          onClick={onOpenSettings} title="Settings (Ctrl+,)">Settings</GlassPanel>
       </div>
     </GlassPanel>
   );

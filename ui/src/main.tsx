@@ -13,6 +13,6 @@ const useDev1 = params.get('ui') === 'dev1';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {useDev1 ? <App /> : <PortalShell badge={null} />}
+    {useDev1 ? <App /> : <PortalShell badge={null} initialSettingsOpen={params.get('settings') === '1'} />}
   </StrictMode>,
 );
