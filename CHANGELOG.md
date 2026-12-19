@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Update banner auto-downloads (Sam, 2026-12-19):** on launch a prominent glass banner pops up on the main screen (top-center, not Settings) with the new version and its Features/Hotfixes. Signed updates download + install automatically in the background with an animated progress bar, then offer **Restart to update** — quitting and relaunching applies it too. Later dismisses that version; error state offers Retry. Manual **Check for updates** stays in Settings → Updates & about. Until the signed feed (`latest.json`) is live, the banner falls back to a Download button for the GitHub release. `bundle.createUpdaterArtifacts` is back **true**; release CI flips it off with a warning when the `TAURI_SIGNING_PRIVATE_KEY` secret is absent, so unsigned releases keep building. Setup steps in `docs/auto-update.md`.
+
 ## v0.4.2 — 2026-12-19
 
 ### Added

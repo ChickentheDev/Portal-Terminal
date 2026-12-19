@@ -1,7 +1,11 @@
 // Auto-update (Sam, 2026-12-19): tauri-plugin-updater against GitHub Releases,
 // with a GitHub Releases API fallback while the signed feed (latest.json) is
-// dormant. Either way the launch notification shows version + release notes
-// (Features / Hotfixes) with Install / Later / View release.
+// dormant. On launch a prominent glass banner pops up on the main screen
+// (not Settings): version + Features/Hotfixes notes, and for signed updates
+// the download + install starts automatically with a progress bar, then
+// "Restart to update" — quitting and relaunching applies it too. Settings
+// keeps the manual Check for updates. GitHub-fallback updates cannot install
+// in place, so their banner offers a Download button instead.
 // Endpoint + pubkey live in src-tauri/tauri.conf.json (plugins.updater).
 // Signed installs only happen when the release was signed with the matching
 // private key (TAURI_SIGNING_PRIVATE_KEY repo secret); the fallback opens the
@@ -17,6 +21,24 @@ export interface AvailableUpdate {
   source: 'signed' | 'github';
   /** Signed: download + install + relaunch. GitHub: open the release page. */
   install: (onProgress?: (pct: number | null) => void) => Promise<void>;
+  /**
+   * Signed: download + install in the background WITHOUT relaunching — the
+   * new build applies on quit/relaunch (or via relaunchApp()). This is what
+   * the launch banner runs automatically. GitHub: rejects (no in-place
+   * install possible until the signed feed is live).
+   */
+  downloadAndInstall: (onProgress?: (pct: number | null) => void) => Promise<void>;
+}
+
+/** Only signed-feed updates can auto-download/install in place. */
+export function shouldAutoInstall(update: AvailableUpdate): boolean {
+  return update.source === 'signed';
+}
+
+/** Relaunch the app (applies an already-installed update). */
+export async function relaunchApp(): Promise<void> {
+  const { relaunch } = await import('@tauri-apps/plugin-process');
+  await relaunch();
 }
 
 export type UpdateCheck =
@@ -121,6 +143,7 @@ export async function checkGithubRelease(currentVersion: string): Promise<Update
         releaseUrl,
         source: 'github',
         install: () => openRelease(releaseUrl),
+        downloadAndInstall: () => Promise.reject(new Error('Signed update feed not live yet — use Download.')),
       },
     };
   } catch {
@@ -158,6 +181,14 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
         notes: u.body || undefined,
         releaseUrl,
         source: 'signed',
+        downloadAndInstall: async (onProgress) => {
+          let total = 0, got = 0;
+          await u.downloadAndInstall((e) => {
+            if (e.event === 'Started') total = e.data.contentLength ?? 0;
+            else if (e.event === 'Progress') { got += e.data.chunkLength; onProgress?.(total ? Math.round((got / total) * 100) : null); }
+            else if (e.event === 'Finished') onProgress?.(100);
+          });
+        },
         install: async (onProgress) => {
           let total = 0, got = 0;
           await u.downloadAndInstall((e) => {
@@ -165,8 +196,7 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
             else if (e.event === 'Progress') { got += e.data.chunkLength; onProgress?.(total ? Math.round((got / total) * 100) : null); }
             else if (e.event === 'Finished') onProgress?.(100);
           });
-          const { relaunch } = await import('@tauri-apps/plugin-process');
-          await relaunch();
+          await relaunchApp();
         },
       },
     };
@@ -175,4 +205,21 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
     // so the user still gets notified with notes + a download link.
     return checkGithubRelease(currentVersion);
   }
+}
+
+export type UpdateBannerPhase = 'downloading' | 'ready' | 'error' | 'manual';
+
+/** Browser-preview mock for the launch banner (?update=downloading|ready|error|github). */
+export function mockUpdateBanner(kind: string): { update: AvailableUpdate; phase: UpdateBannerPhase; pct: number | null } | null {
+  if (!['downloading', 'ready', 'error', 'github'].includes(kind)) return null;
+  const github = kind === 'github';
+  const update: AvailableUpdate = {
+    version: '0.4.3', currentVersion: '0.4.2',
+    notes: '## Features\n- Launch update banner with auto-download\n- Full-Access mode\n## Hotfixes\n- Double chat output\n- Update check missing releases',
+    releaseUrl: `${RELEASES_URL}/tag/v0.4.3`,
+    source: github ? 'github' : 'signed',
+    install: async () => {},
+    downloadAndInstall: async () => {},
+  };
+  return { update, phase: github ? 'manual' : kind as UpdateBannerPhase, pct: kind === 'downloading' ? 62 : kind === 'ready' ? 100 : null };
 }

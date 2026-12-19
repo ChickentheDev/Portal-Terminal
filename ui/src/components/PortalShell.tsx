@@ -4,12 +4,12 @@
 // settings_get, app_info. Chats/agent/approvals/git run on the mock in chatApi.ts until dev2-dev4,
 // file tree + git (dev3). Settings save through Greg's settings_set (mock: localStorage).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type AutoMode, type ChatAttachment, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, ollamaStatus, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
+import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type AutoMode, type ChatAttachment, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
 import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/xterm';
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
 import { GlassPanel, GlassProvider, useGlass, useSpring } from '../glass';
-import { checkForUpdate, openReleaseUrl, parseReleaseNotes, type AvailableUpdate } from '../api/updater';
+import { checkForUpdate, mockUpdateBanner, openReleaseUrl, parseReleaseNotes, relaunchApp, shouldAutoInstall, type AvailableUpdate, type UpdateBannerPhase } from '../api/updater';
 import { ollamaStart, ollamaStatus, type OllamaStatus } from '../api/ollama';
 import { OllamaSetup, mockSetupView } from './OllamaSetup';
 import { ChatPanel } from './ChatPanel';
@@ -148,16 +148,38 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const flash = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast((x) => (x === t ? null : x)), 2200); }, []);
-  // Auto-update: one quiet check on launch (installed app only); banner only if a
-  // newer signed release exists. Manual check lives in Settings > Updates & about.
-  const [update, setUpdate] = useState<AvailableUpdate | null>(null);
-  const [updBusy, setUpdBusy] = useState(false);
+  // Auto-update (Sam, 2026-12-19): check shortly after launch; if a newer
+  // release exists a prominent glass banner pops up on the MAIN screen (not
+  // Settings — manual Check for updates stays there). Signed updates
+  // auto-download + install in the background with a progress bar, then
+  // "Restart to update" (quit + relaunch applies it too). GitHub-fallback
+  // updates show the banner with a Download button until the signed feed
+  // (latest.json) is live. Later dismisses that version only.
+  const updMock = mockUpdateBanner(new URLSearchParams(location.search).get('update') ?? '');
+  const [update, setUpdate] = useState<AvailableUpdate | null>(updMock?.update ?? null);
+  const [updPhase, setUpdPhase] = useState<UpdateBannerPhase>(updMock?.phase ?? 'manual');
+  const [updPct, setUpdPct] = useState<number | null>(updMock?.pct ?? null);
+  const [updError, setUpdError] = useState<string | null>(updMock?.phase === 'error' ? 'Download interrupted — check your connection.' : null);
+  const updStarted = useRef(false);
+  const startAutoInstall = useCallback((u: AvailableUpdate) => {
+    setUpdPhase('downloading'); setUpdPct(null); setUpdError(null);
+    u.downloadAndInstall((pct) => setUpdPct(pct))
+      .then(() => { setUpdPct(100); setUpdPhase('ready'); })
+      .catch((e) => { setUpdPhase('error'); setUpdError(e instanceof Error ? e.message : String(e)); });
+  }, []);
   useEffect(() => {
+    if (updMock) return;
     const t = window.setTimeout(() => { void checkForUpdate().then((r) => {
-      // Later dismisses that version only; a newer one notifies again.
-      if (r.status === 'available' && localStorage.getItem('pt.updateDismissed') !== r.update.version) setUpdate(r.update);
-    }); }, 4000);
+      if (r.status !== 'available') return;
+      if (localStorage.getItem('pt.updateDismissed') === r.update.version) return;
+      setUpdate(r.update);
+      if (shouldAutoInstall(r.update) && !updStarted.current) {
+        updStarted.current = true;
+        startAutoInstall(r.update);
+      } else setUpdPhase('manual');
+    }); }, 2500);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // First-run local-AI setup (Sam, 2026-12-19): if Ollama or the Hermes model
   // is missing on this machine, show the setup overlay (install needs the
@@ -195,11 +217,9 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     void ollamaStatus().then(setOllama).catch(() => {});
     flash('Local AI ready — Hermes 3 8B is installed');
   };
-  const installUpdate = async () => {
-    if (!update) return;
-    setUpdBusy(true);
-    try { await update.install(); }
-    catch (e) { setUpdBusy(false); flash(`Update failed: ${e instanceof Error ? e.message : String(e)}`); }
+  const dismissUpdate = () => {
+    if (update) localStorage.setItem('pt.updateDismissed', update.version);
+    setUpdate(null);
   };
 
   // ---- terminals -------------------------------------------------------------
@@ -667,7 +687,12 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
           <GlassPanel layer={1} className="pt-update-banner" radius={corner('xl')} tint={tokens.overlayTint} strength={1} bezel={14} chroma={0.3} frost={3} shadow={0.5} role="dialog" aria-label={`Update available: Portal Terminal ${update.version}`}>
             <div className="pt-update-text">
               <b>Portal Terminal {update.version} is available</b>
-              <span>You have {update.currentVersion}. {update.source === 'signed' ? 'Installs in place, then restarts.' : 'Download from the release page.'}</span>
+              <span>You have {update.currentVersion}.{' '}
+                {updPhase === 'downloading' && 'Downloading and installing automatically…'}
+                {updPhase === 'ready' && 'Installed — restart to update, or just quit and relaunch.'}
+                {updPhase === 'error' && 'Auto-install hit a snag.'}
+                {updPhase === 'manual' && 'Download from the release page.'}
+              </span>
             </div>
             {parseReleaseNotes(update.notes).map((sec) => (
               <div className="pt-update-notes" key={sec.title}>
@@ -675,10 +700,30 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
                 <ul>{sec.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
               </div>
             ))}
+            {(updPhase === 'downloading' || updPhase === 'ready') && (
+              <>
+                <div className="pt-setup-bar" role="progressbar" aria-valuenow={updPct ?? undefined} aria-valuemin={0} aria-valuemax={100}>
+                  <i className={updPhase === 'ready' ? 'done' : ''} style={{ width: `${updPct ?? 8}%` }} />
+                </div>
+                <div className="pt-setup-meta">
+                  <span>{updPhase === 'ready' ? 'Ready — applies on relaunch' : 'Downloading update…'}</span>
+                  <span className="pt-setup-pct">{updPct == null ? '…' : `${updPct}%`}</span>
+                </div>
+              </>
+            )}
+            {updPhase === 'error' && updError && <p className="pt-setup-note pt-setup-error">{updError}</p>}
             <div className="pt-update-actions">
-              <button className="pt-btn" disabled={updBusy} onClick={() => { void openReleaseUrl(update.releaseUrl).catch(() => {}); }}>View release</button>
-              <button className="pt-btn" disabled={updBusy} onClick={() => { localStorage.setItem('pt.updateDismissed', update.version); setUpdate(null); }}>Later</button>
-              <button className="pt-btn solid" disabled={updBusy} onClick={installUpdate}>{updBusy ? 'Installing…' : update.source === 'signed' ? 'Install & restart' : 'Download'}</button>
+              <button className="pt-btn" onClick={() => { void openReleaseUrl(update.releaseUrl).catch(() => {}); }}>View release</button>
+              <button className="pt-btn" onClick={dismissUpdate}>Later</button>
+              {updPhase === 'ready' && (
+                <button className="pt-btn solid" onClick={() => { void relaunchApp().catch(() => flash('Quit and relaunch to apply the update')); }}>Restart to update</button>
+              )}
+              {updPhase === 'error' && (
+                <button className="pt-btn solid" onClick={() => startAutoInstall(update)}>Retry</button>
+              )}
+              {updPhase === 'manual' && (
+                <button className="pt-btn solid" onClick={() => { void openReleaseUrl(update.releaseUrl).catch(() => {}); }}>Download</button>
+              )}
             </div>
           </GlassPanel>
         )}

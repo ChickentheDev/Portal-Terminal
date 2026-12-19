@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { checkForUpdate, checkGithubRelease, compareVersions, parseReleaseNotes } from '../updater';
+import { checkForUpdate, checkGithubRelease, compareVersions, mockUpdateBanner, parseReleaseNotes, shouldAutoInstall } from '../updater';
 
 const signedCheck = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: signedCheck }));
@@ -147,5 +147,31 @@ describe('checkForUpdate signed-feed short-circuit (Sam 0.4.0 -> v0.4.1)', () =>
     signedCheck.mockResolvedValue(null);
     vi.stubGlobal('fetch', githubLatest('v0.4.0'));
     expect((await checkForUpdate()).status).toBe('current');
+  });
+});
+
+describe('launch banner auto-install', () => {
+  it('only signed updates auto-install; github fallback is manual Download', async () => {
+    const signed = mockUpdateBanner('downloading')!;
+    const github = mockUpdateBanner('github')!;
+    expect(shouldAutoInstall(signed.update)).toBe(true);
+    expect(signed.phase).toBe('downloading');
+    expect(shouldAutoInstall(github.update)).toBe(false);
+    expect(github.phase).toBe('manual');
+    expect(mockUpdateBanner('ready')!.phase).toBe('ready');
+    expect(mockUpdateBanner('nope')).toBeNull();
+  });
+
+  it('github fallback update rejects downloadAndInstall (no in-place install)', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => [
+      { tag_name: 'v0.4.3', body: '## Features\n- Banner', html_url: 'https://example.invalid/r', draft: false },
+    ] }));
+    const r = await checkGithubRelease('0.4.2');
+    expect(r.status).toBe('available');
+    if (r.status === 'available') {
+      expect(shouldAutoInstall(r.update)).toBe(false);
+      await expect(r.update.downloadAndInstall()).rejects.toThrow(/Signed update feed/);
+    }
+    vi.unstubAllGlobals();
   });
 });

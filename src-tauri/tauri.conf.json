@@ -60,7 +60,7 @@
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
     },
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "updater": {
