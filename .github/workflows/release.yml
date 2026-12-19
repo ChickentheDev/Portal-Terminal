@@ -105,8 +105,20 @@ jobs:
         shell: bash
         run: rm -rf target/release/bundle
 
+      # Auto-update signing: needs the TAURI_SIGNING_PRIVATE_KEY repo secret (the
+      # private half of plugins.updater.pubkey in tauri.conf.json). Until Sam adds
+      # it, build without updater artifacts instead of failing the release; the
+      # in-app check then simply finds no latest.json and stays quiet.
       - name: Build bundles
-        run: npx tauri build --bundles ${{ matrix.bundles }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY secret not set — building without signed updater artifacts. Add the secret to enable auto-update."
+            node -e "const fs=require('fs');const f='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(f));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(f,JSON.stringify(c,null,2))"
+          fi
+          npx tauri build --bundles ${{ matrix.bundles }}
 
       - name: Verify macOS code signature
         if: runner.os == 'macOS'
@@ -175,6 +187,26 @@ jobs:
             [ "${#imgs[@]}" -gt 0 ] || { echo "::error::No .AppImage for version $VERSION"; exit 1; }
             cp "${debs[@]}" "${rpms[@]}" "${imgs[@]}" release-assets/
           fi
+          # Updater artifacts (only when signing secret was present): macOS
+          # .app.tar.gz + .sig, Linux AppImage + .AppImage.sig. Emit a per-platform
+          # fragment; the publish-updater job merges them into latest.json.
+          TAG="${{ steps.rel.outputs.tag }}"
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            tars=("$B"/macos/*.app.tar.gz); sigs=("$B"/macos/*.app.tar.gz.sig)
+            if [ "${#tars[@]}" -gt 0 ] && [ "${#sigs[@]}" -gt 0 ]; then
+              name="Portal.Terminal_${VERSION}_aarch64.app.tar.gz"
+              cp "${tars[0]}" "release-assets/$name"; cp "${sigs[0]}" "release-assets/$name.sig"
+              SIG="$(cat "${sigs[0]}")" URL="$BASE/$name" PLAT="darwin-aarch64" node -e "const fs=require('fs');fs.writeFileSync('release-assets/latest-darwin-aarch64.json',JSON.stringify({platform:process.env.PLAT,signature:process.env.SIG,url:process.env.URL}))"
+            else echo "::warning::No macOS updater artifact (unsigned build)"; fi
+          else
+            sigs=("$B"/appimage/*"_${VERSION}_"*.AppImage.sig)
+            if [ "${#sigs[@]}" -gt 0 ]; then
+              cp "${sigs[@]}" release-assets/
+              img="$(basename "${sigs[0]}" .sig)"
+              SIG="$(cat "${sigs[0]}")" URL="$BASE/$img" PLAT="linux-x86_64" node -e "const fs=require('fs');fs.writeFileSync('release-assets/latest-linux-x86_64.json',JSON.stringify({platform:process.env.PLAT,signature:process.env.SIG,url:process.env.URL}))"
+            else echo "::warning::No Linux updater artifact (unsigned build)"; fi
+          fi
           ls -la release-assets
           test -n "$(ls -A release-assets)"
 
@@ -198,3 +230,41 @@ jobs:
           name: portal-terminal-${{ matrix.platform }}
           path: release-assets/*
           if-no-files-found: error
+
+  publish-updater:
+    name: Publish updater latest.json
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Merge latest.json and upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          frags=(artifacts/**/latest-*.json)
+          if [ "${#frags[@]}" -eq 0 ]; then
+            echo "::warning::No signed updater fragments — skipping latest.json (add TAURI_SIGNING_PRIVATE_KEY secret to enable auto-update)."
+            exit 0
+          fi
+          VERSION="${TAG#v}"
+          # Release body becomes latest.json notes so the launch banner shows
+          # the real Features/Hotfixes, not a generic string.
+          NOTES="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body || echo "Portal Terminal $TAG")"
+          FRAGS="${frags[*]}" VERSION="$VERSION" TAG="$TAG" NOTES="$NOTES" node -e "
+            const fs=require('fs');
+            const platforms={};
+            for (const f of process.env.FRAGS.split(' ')) { const j=JSON.parse(fs.readFileSync(f)); platforms[j.platform]={signature:j.signature,url:j.url}; }
+            const out={version:process.env.VERSION,notes:process.env.NOTES||('Portal Terminal '+process.env.TAG),pub_date:new Date().toISOString(),platforms};
+            fs.writeFileSync('latest.json',JSON.stringify(out,null,2));
+            console.log(JSON.stringify(out,null,2));
+          "
+          gh release upload "$TAG" latest.json -R "$GITHUB_REPOSITORY" --clobber
