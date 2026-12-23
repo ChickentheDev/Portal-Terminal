@@ -31,7 +31,7 @@ export const setSettings = (patch: Partial<Settings>): Promise<Settings> => {
 export const getAppInfo = (): Promise<AppInfo> =>
   inTauri()
     ? invoke<AppInfo>('app_info')
-    : Promise.resolve({ version: '0.4.5', coreVersion: 'mock', platform: 'browser', dataDir: '', defaultShell: 'mock', shellIntegrationDir: null, startView: null, renderer: null, hardwareGl: true });
+    : Promise.resolve({ version: '0.4.6', coreVersion: 'mock', platform: 'browser', dataDir: '', defaultShell: 'mock', shellIntegrationDir: null, startView: null, renderer: null, hardwareGl: true });
 
 /** Ctrl+= / Ctrl+- / Ctrl+0 page zoom. Browser preview falls back to CSS zoom. */
 export const setZoom = (factor: number): Promise<number> => {

@@ -1,31 +1,31 @@
 <p align="center">
-  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.5: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
+  <img src="assets/readme-hero.png" alt="Portal Terminal v0.4.6: a lightweight, Linux-first terminal. 229 MB with one terminal against 301 MB in v0.3.9." width="100%">
 </p>
 
 # Portal Terminal
 
 Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. Beside the terminal it has an AI chat and agent, using a local Ollama model (Hermes 3 by default) or a cloud model (Claude, Gemini, Groq or ChatGPT) once you add an API key. The agent can run commands and read, write and edit files, with approval cards. First-open setup installs Ollama and pulls the model for you.
 
-**[Download v0.4.5](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
+**[Download v0.4.6](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.6)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
-> **Status:** v0.4.5 adds a hotfix channel so UI fixes auto-apply on launch without a new version, fixes Pull model to pull the model you typed, and makes the model selector dropdown opaque. Signed auto-update remains: a banner on the main screen at launch auto-downloads and installs new releases; quit and relaunch to apply.
+> **Status:** v0.4.6 updates the README to describe the chat and agent that v0.4.5 ships, and adds the MIT license. The app itself is the same as v0.4.5, which adds a hotfix channel so UI fixes auto-apply on launch without a new version, fixes Pull model to pull the model you typed, and makes the model selector dropdown opaque. Signed auto-update remains: a banner on the main screen at launch auto-downloads and installs new releases; quit and relaunch to apply.
 
 ## Install
 
-Pick the package for your system from the [v0.4.5 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5).
+Pick the package for your system from the [v0.4.6 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.6).
 
 | Platform | File | Status |
 |---|---|---|
-| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.5_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_amd64.deb) | Tested on Linux |
-| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.5-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal-0.4.5-1.x86_64.rpm) | Built by CI, install not yet tested |
-| Any Linux (x86_64) | [`Portal.Terminal_0.4.5_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_amd64.AppImage) | Built by CI, not yet tested |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.5_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_aarch64.dmg) | Tested on Mac |
-| macOS (Apple Silicon) | [`Portal.Terminal_0.4.5_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.5/Portal.Terminal_0.4.5_aarch64.app.zip) | Tested on Mac |
+| Debian, Ubuntu (x86_64) | [`Portal.Terminal_0.4.6_amd64.deb`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.6/Portal.Terminal_0.4.6_amd64.deb) | Tested on Linux |
+| Fedora and other RPM distros (x86_64) | [`Portal.Terminal-0.4.6-1.x86_64.rpm`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.6/Portal.Terminal-0.4.6-1.x86_64.rpm) | Built by CI, install not yet tested |
+| Any Linux (x86_64) | [`Portal.Terminal_0.4.6_amd64.AppImage`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.6/Portal.Terminal_0.4.6_amd64.AppImage) | Built by CI, not yet tested |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.6_aarch64.dmg`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.6/Portal.Terminal_0.4.6_aarch64.dmg) | Tested on Mac |
+| macOS (Apple Silicon) | [`Portal.Terminal_0.4.6_aarch64.app.zip`](https://github.com/ChickentheDev/Portal-Terminal/releases/download/v0.4.6/Portal.Terminal_0.4.6_aarch64.app.zip) | Tested on Mac |
 
 **Debian or Ubuntu**
 
 ```bash
-sudo apt install ./Portal.Terminal_0.4.5_amd64.deb
+sudo apt install ./Portal.Terminal_0.4.6_amd64.deb
 ```
 
 The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
@@ -33,14 +33,14 @@ The package depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
 **Fedora and other RPM distros**
 
 ```bash
-sudo dnf install ./Portal.Terminal-0.4.5-1.x86_64.rpm
+sudo dnf install ./Portal.Terminal-0.4.6-1.x86_64.rpm
 ```
 
 **AppImage**
 
 ```bash
-chmod +x Portal.Terminal_0.4.5_amd64.AppImage
-./Portal.Terminal_0.4.5_amd64.AppImage
+chmod +x Portal.Terminal_0.4.6_amd64.AppImage
+./Portal.Terminal_0.4.6_amd64.AppImage
 ```
 
 **macOS (Apple Silicon only)**
@@ -49,9 +49,15 @@ The macOS builds are **ad-hoc signed**, not signed with an Apple Developer ID an
 
 If that does not work, run `xattr -dr com.apple.quarantine "/Applications/Portal Terminal.app"` in Terminal.
 
-Checksums for each asset are listed on the [v0.4.5 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5).
+Checksums for each asset are listed on the [v0.4.6 release page](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.6).
 
-## What is new in v0.4.5
+## What is new in v0.4.6
+
+- **README matches the app:** the README no longer says chat errors or that the agent is "not started". It now describes the chat and agent in v0.4.5: local Ollama and cloud chat, the agent running commands and editing files with approval cards, access modes, saved chats, the file tree and git status. A short list covers what is still missing.
+- **MIT license:** the repo now has an MIT `LICENSE` file (Copyright (c) 2026 Sam Mingus), and `ui/package.json` declares MIT too.
+- **No app changes:** the terminal, chat and agent behave as in v0.4.5. The version bump lets installed builds update to this release.
+
+## What was new in v0.4.5
 
 - **Hotfix channel:** UI fixes now auto-apply on launch without issuing a new version — the app checks `hotfix.json` on GitHub, verifies the bundle, and offers Apply now or applies on next restart. Rust/native fixes still ship as releases.
 - **Pull model fixed:** Settings → Agent model → **Pull model** pulls the model you typed (inline progress + cancel) instead of opening the Hermes install page, and sets it as the agent model.
@@ -102,7 +108,7 @@ v0.4.0 replaces the Electron app (v0.3.9) with a Tauri 2 shell, a Rust core, and
 - **Liquid Glass UI.** See [below](#liquid-glass).
 - **Small packages.** The `.deb` is 2.76 MiB.
 
-Under the hood, `portal-core` also contains a command safety filter (blocks `reboot` and `shutdown`, `curl | sh`, `git reset --hard`, `git push --force`, and similar, including wrapped forms like `echo reboot | sh`) with 80 golden test vectors. As of v0.4.5 the agent does not call this filter (see [Known limitations](#known-limitations-in-v045)). The agent's approval cards and access modes are what control which commands run.
+Under the hood, `portal-core` also contains a command safety filter (blocks `reboot` and `shutdown`, `curl | sh`, `git reset --hard`, `git push --force`, and similar, including wrapped forms like `echo reboot | sh`) with 80 golden test vectors. As of v0.4.6 the agent does not call this filter (see [Known limitations](#known-limitations-in-v046)). The agent's approval cards and access modes are what control which commands run.
 
 ## Screenshots
 
@@ -163,9 +169,9 @@ The interface uses a glass look drawn in WebGL2 (a signed-distance-field shader 
 - **Black background, orange for accents only.** Text on orange uses near-black (`#0A0A0A`, 7:1 or better).
 - **Visible focus.** Every text field, including all of Settings, shows a 2px accent ring that follows the shape.
 
-## Chat and agent in v0.4.5
+## Chat and agent in v0.4.6
 
-The chat and agent that v0.4.0 listed as upcoming shipped in v0.4.1 through v0.4.4 and are part of v0.4.5:
+The chat and agent that v0.4.0 listed as upcoming shipped in v0.4.1 through v0.4.4 and are part of v0.4.6:
 
 - **Chat.** Streaming replies from a local Ollama model, or from Claude, Gemini, Groq or ChatGPT with an API key saved in Settings → Agent & model. Chats are saved, and you can stop a reply.
 - **Agent.** The model can run commands and read, list, write and edit files. Commands and file writes or edits go through a glass approval card (Run, Deny, Always run). Results go back to the model, and command results show as a card with **Send to terminal**.
@@ -174,7 +180,7 @@ The chat and agent that v0.4.0 listed as upcoming shipped in v0.4.1 through v0.4
 - **Ollama address.** The Ollama host setting is used for chat, so Ollama can run on another machine.
 - **Files and git.** The sidebar has a file tree with git status badges, and the header shows the branch and change count.
 
-## Known limitations in v0.4.5
+## Known limitations in v0.4.6
 
 - **Command safety filter not wired in.** `portal-core::safety` and its tests exist, but the agent does not call it. In Approve for me, a separate pattern list in the agent decides which commands ask first. In Ask for approval, every command asks. In Full-Access, nothing asks.
 - **Model fallback does nothing.** Settings has "Fall back to another model if the agent model fails", but chat does not switch models when one fails.
