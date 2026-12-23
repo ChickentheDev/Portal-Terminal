@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+- **README brought up to date with v0.4.5:** removed the stale v0.4.0 "not working yet" table (chat errors, agent "not started", dev4 plans) and replaced it with what v0.4.1–v0.4.5 ship (local Ollama and cloud chat, agent with approval cards, access modes, file tools, saved chats, file tree and git status) plus a short list of what is genuinely still missing. Noted that the `portal-core::safety` command filter exists but is not called by the agent.
+- **License:** added the MIT `LICENSE` file (Copyright (c) 2026 Sam Mingus), set `"license": "MIT"` in `ui/package.json` (the Cargo workspace already declared MIT), and linked the LICENSE file from the README License section.
+
 ## v0.4.5 — 2026-12-19
 
 ### Added

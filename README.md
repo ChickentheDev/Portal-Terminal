@@ -4,7 +4,7 @@
 
 # Portal Terminal
 
-Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. It has a local Ollama chat (Hermes 3) beside the terminal, with first-open setup that installs Ollama and pulls the model for you.
+Portal Terminal is a lightweight desktop terminal for Linux, built with Rust, Tauri 2, and React. It has split panes, regex search, command blocks, session restore, and seven themes. Beside the terminal it has an AI chat and agent, using a local Ollama model (Hermes 3 by default) or a cloud model (Claude, Gemini, Groq or ChatGPT) once you add an API key. The agent can run commands and read, write and edit files, with approval cards. First-open setup installs Ollama and pulls the model for you.
 
 **[Download v0.4.5](https://github.com/ChickentheDev/Portal-Terminal/releases/tag/v0.4.5)** · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md)
 
@@ -102,7 +102,7 @@ v0.4.0 replaces the Electron app (v0.3.9) with a Tauri 2 shell, a Rust core, and
 - **Liquid Glass UI.** See [below](#liquid-glass).
 - **Small packages.** The `.deb` is 2.76 MiB.
 
-Under the hood, `portal-core` also contains a command safety filter (blocks `reboot` and `shutdown`, `curl | sh`, `git reset --hard`, `git push --force`, and similar, including wrapped forms like `echo reboot | sh`) with 80 golden test vectors. Nothing in the app calls it yet. It exists for the agent in a later milestone.
+Under the hood, `portal-core` also contains a command safety filter (blocks `reboot` and `shutdown`, `curl | sh`, `git reset --hard`, `git push --force`, and similar, including wrapped forms like `echo reboot | sh`) with 80 golden test vectors. As of v0.4.5 the agent does not call this filter (see [Known limitations](#known-limitations-in-v045)). The agent's approval cards and access modes are what control which commands run.
 
 ## Screenshots
 
@@ -120,7 +120,7 @@ These are captures of the v0.4.0 `.deb` running on Linux. They were taken under 
 
 ![Six themes side by side: Black, Nord, Dracula, One Dark, Warp Dark, and Solarized Dark](assets/screenshot-themes.png)
 
-The app opens in Split view, with a chat panel above the terminal. That panel is a UI preview in v0.4.0 (see below). Click **Terminal** in the view switcher at the top right for the full-window terminal shown above.
+The app opens in Split view, with a chat panel above the terminal. In these v0.4.0 captures that panel was a UI preview; since v0.4.1 it runs the chat and agent described above. Click **Terminal** in the view switcher at the top right for the full-window terminal shown above.
 
 ## Performance
 
@@ -163,21 +163,26 @@ The interface uses a glass look drawn in WebGL2 (a signed-distance-field shader 
 - **Black background, orange for accents only.** Text on orange uses near-black (`#0A0A0A`, 7:1 or better).
 - **Visible focus.** Every text field, including all of Settings, shows a 2px accent ring that follows the shape.
 
-## What is not in v0.4.0
+## Chat and agent in v0.4.5
 
-v0.4.0 is the terminal. These parts are not working yet:
+The chat and agent that v0.4.0 listed as upcoming shipped in v0.4.1 through v0.4.4 and are part of v0.4.5:
 
-| Area | State in v0.4.0 | Planned |
-|---|---|---|
-| Chat with a local Ollama model | Panel and settings are in the UI. Sending a message returns an error, because the backend is not written. | dev4 |
-| Agent that runs commands and edits files, with approval cards | Not started. | dev4 |
-| Model manager, fallback chain, remote Ollama host, slash commands, saved chats | Settings fields exist, but there is no backend. | dev4 |
-| Command safety filter in the agent path | The filter and its tests exist. Nothing calls it yet. | dev4 |
-| File tree and git status chip | UI only, no backend. | dev3 |
-| Nano autocomplete | A setting exists. The feature is not in the changelog. | dev2 follow-up |
-| Flatpak, `install.sh`, single-instance lock | Not done. | Later |
+- **Chat.** Streaming replies from a local Ollama model, or from Claude, Gemini, Groq or ChatGPT with an API key saved in Settings → Agent & model. Chats are saved, and you can stop a reply.
+- **Agent.** The model can run commands and read, list, write and edit files. Commands and file writes or edits go through a glass approval card (Run, Deny, Always run). Results go back to the model, and command results show as a card with **Send to terminal**.
+- **Access modes**, chosen in the composer: **Ask for approval** (every command or edit asks), **Approve for me** (safe actions run, destructive, network or privilege actions ask) and **Full-Access** (never asks).
+- **Models.** The composer model selector lists installed Ollama models and, with a key saved, cloud models. **Pull model** in Settings pulls a model, and Hugging Face GGUF models can be downloaded and imported into Ollama. Files can be attached to a message.
+- **Ollama address.** The Ollama host setting is used for chat, so Ollama can run on another machine.
+- **Files and git.** The sidebar has a file tree with git status badges, and the header shows the branch and change count.
 
-There are no dates for these. Per-feature status is in [PARITY.md](PARITY.md).
+## Known limitations in v0.4.5
+
+- **Command safety filter not wired in.** `portal-core::safety` and its tests exist, but the agent does not call it. In Approve for me, a separate pattern list in the agent decides which commands ask first. In Ask for approval, every command asks. In Full-Access, nothing asks.
+- **Model fallback does nothing.** Settings has "Fall back to another model if the agent model fails", but chat does not switch models when one fails.
+- **Slash commands are only a menu.** Typing `/` shows `/review`, `/commit-msg`, `/explain`, `/changelog`, `/pr` and your own commands from Settings. Picking one only fills in its name. Nothing expands it, for example by attaching the git diff.
+- **Settings with no effect yet:** Nano autocomplete and Project context.
+- **Not included:** Flatpak, `install.sh` and a single-instance lock (a second launch opens a second window).
+
+Per-feature status from the v0.4.0 port is in [PARITY.md](PARITY.md).
 
 Known rough edges: the White theme has low-contrast pills under software rendering, and the Settings dropdowns render with a light background.
 
@@ -231,4 +236,4 @@ Bug reports are the most useful thing right now, especially from macOS and from 
 
 ## License
 
-MIT, as declared in `Cargo.toml`.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Sam Mingus.
