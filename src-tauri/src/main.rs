@@ -8,6 +8,8 @@ mod ollama_setup;
 mod huggingface;
 mod providers;
 mod hotfix;
+mod mcp;
+mod skills;
 
 use portal_core::PtyManager;
 use std::path::PathBuf;
@@ -154,6 +156,21 @@ fn main() {
             huggingface::hf_cancel,
             hotfix::hotfix_status,
             hotfix::hotfix_check,
+            chat::diff_revert,
+            chat::diff_keep,
+            mcp::mcp_list,
+            mcp::mcp_save,
+            mcp::mcp_remove,
+            mcp::mcp_toggle,
+            mcp::mcp_test,
+            mcp::mcp_catalog,
+            mcp::mcp_install,
+            skills::skills_list,
+            skills::skills_save,
+            skills::skills_remove,
+            skills::skills_toggle,
+            skills::skills_catalog,
+            skills::skills_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Portal Terminal")

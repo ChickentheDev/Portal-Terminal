@@ -69,6 +69,13 @@ impl Osc133Parser {
         if self.pending.is_empty() && !chunk.contains(&ESC) {
             return events;
         }
+        // D-02 flood path: ANSI-colored output is full of ESC but has no OSC
+        // introducer (ESC ]). Skip the pending copy/scan entirely; only a
+        // trailing ESC can start a sequence in the next chunk.
+        if self.pending.is_empty() && find(chunk, &[ESC, b']']).is_none() {
+            if chunk.last() == Some(&ESC) { self.pending.push(ESC); }
+            return events;
+        }
         // Bytes of `pending` that came from earlier chunks, and bytes drained
         // since; together they map pending positions back to chunk offsets.
         let base = self.pending.len();

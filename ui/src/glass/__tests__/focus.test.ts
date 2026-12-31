@@ -23,8 +23,11 @@ describe('focus ring contract (N-12)', () => {
     expect(glassCss).toContain(`--pg-focus-ring-width: ${FOCUS_RING_WIDTH}px`);
   });
   it('useFocusRing builds a native span or an SVG ring depending on the path', () => {
-    expect(squircle).toMatch(/impl === 'native'\)\s*\{\s*ring = document\.createElement\('span'\)/);
-    expect(squircle).toMatch(/ring = document\.createElementNS\(SVGNS, 'svg'\)/);
+    // N-21: assert the behavior (a span ring for the native path, an SVG ring
+    // otherwise), not internal variable names a rename would break.
+    expect(squircle).toMatch(/createElement\('span'\)/);
+    expect(squircle).toMatch(/createElementNS\([^,]+, 'svg'\)/);
+    expect(squircle).toMatch(/'native'/);
     expect(focusRing).toMatch(/useFocusRing\(ref, \{ radius: corner\(r\) \}\)/);
   });
   it('chrome text fields sit in a focusRing / FocusRing host', () => {

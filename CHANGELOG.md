@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.0 — 2026-12-31
+
+### Added
+- **MCP support (Sam, 2026-12-31):** Settings → MCP servers adds stdio (command + args + env) or remote streamable-HTTP MCP servers, enable/disable/test/remove, persisted owner-only with secret values never returned to the UI. Enabled servers connect per agent turn; their tools join the tool loop as `mcp__<server>__<tool>` for local and cloud models, respecting access modes (Ask approves every call, Approve-for-me asks for MCP calls, Full-Access never asks). Server start/connect failures surface as a clear chat error, never a hang.
+- **MCP library:** searchable one-click catalog of popular MCP servers with install commands from each project's own docs — Filesystem, Git, Memory, Sequential Thinking, Fetch, Time, GitHub, Playwright, Chrome DevTools, Context7, Exa, Tavily, Brave Search, Supabase (read-only), Linear, Sentry, Stripe, Cloudflare. Install prompts only for a required key/folder (masked) and writes a real, enabled server entry.
+- **Skills + skills library:** named instruction packs (SKILL.md format) stored locally, enable/disable, custom skills, `/name` in the slash popup, matched by description in the system prompt. One-click library install fetches the live SKILL.md from verified public collections (anthropics/skills, obra/superpowers, vercel-labs/agent-skills, mattpocock/skills). Instructions only — companion scripts in a skill folder are not installed.
+- **Agent diff preview:** every agent file write/edit now leaves a unified-diff card in chat with **Keep / Revert file** (before-content snapshot survives restarts), in all access modes. Full-Access shows the card after the fact and still never blocks or asks.
+
+### Fixed
+- **D2-10 safety filter gaps:** `echo reboot | /usr/bin/env bash` and `echo reboot | su -c sh` are now blocked; `echo reboot | sh -n` (syntax check only) is allowed. Exact cases + neighbors in unit tests and the golden adversarial vectors (83). The filter is now wired into Approve-for-me mode (a match always asks); Full-Access remains unrestricted.
+- **D2-11 newly opened tab not saved:** tab session persists immediately when a tab opens instead of after the 400ms debounce, so closing the window right away keeps the tab.
+- **N-21 fragile glass test:** focus-ring test asserts behavior (span vs SVG ring) instead of internal variable names a rename would break.
+- **D-02 flood speed:** OSC parser fast path for ANSI-colored output (ESC present, no OSC introducer) skips the pending-buffer copy/scan. Measured with the PTY throughput bench (12MB colored flood, median of 3): 15.6 → 17.5 MB/s in the VM; plain `yes` flood is PTY-bound. No marketing speed claim.
+
 ## v0.4.6 — 2026-12-23
 
 ### Docs

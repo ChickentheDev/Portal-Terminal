@@ -7,7 +7,8 @@ import { CopyButton } from './controls';
 
 export interface CardHandlers {
   onSendToTerminal: (cmd: string) => void;
-  onDecide: (id: number, d: Exclude<Decision, 'pending'>) => void;
+  onDecide: (id: number, d: Exclude<Decision, 'pending' | 'applied' | 'reverted' | 'kept'>) => void;
+  onDiffAction?: (id: number, action: 'revert' | 'keep') => void;
 }
 
 function DecisionRow({ id, state, yes, onDecide }: { id: number; state: Decision; yes: string; onDecide: CardHandlers['onDecide'] }) {
@@ -76,7 +77,16 @@ export function ChatCard({ m, h }: { m: ChatMsg; h: CardHandlers }) {
           </div>
           <div className="pt-card-body">
             <pre className="pt-diff">{m.lines.map((l, i) => <span key={i} className={`d${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : 'c'}`}>{l.t === '@' ? l.s : `${l.t}${l.s}`}{'\n'}</span>)}</pre>
-            <DecisionRow id={m.id} state={m.state} yes="Apply" onDecide={h.onDecide} />
+            {m.state === 'applied' ? (
+              <div className="pt-approve">
+                <button className="pt-btn solid" onClick={() => h.onDiffAction?.(m.id, 'keep')}>Keep</button>
+                <button className="pt-btn" onClick={() => h.onDiffAction?.(m.id, 'revert')}>Revert file</button>
+              </div>
+            ) : m.state === 'reverted' || m.state === 'kept' ? (
+              <div className={`pt-decided ${m.state === 'reverted' ? 'bad' : 'ok'}`}>{m.state === 'reverted' ? 'Reverted' : 'Kept'}</div>
+            ) : (
+              <DecisionRow id={m.id} state={m.state} yes="Apply" onDecide={h.onDecide} />
+            )}
           </div>
         </div>
       );

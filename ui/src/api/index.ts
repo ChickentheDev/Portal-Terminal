@@ -10,3 +10,4 @@ export * from './files';
 export * from './clipboard';
 export * from './providers';
 export * from './huggingface';
+export * from './extensions';

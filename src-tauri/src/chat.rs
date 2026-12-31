@@ -216,19 +216,26 @@ pub fn asks_permission(text: &str) -> bool {
         .iter().any(|p| t.contains(p))
 }
 
-fn tool_defs() -> Value {
+fn tool_defs(mcp_tools: &[crate::mcp::McpTool]) -> Value {
     let f = |name: &str, desc: &str, props: Value, req: Value| json!({
         "type": "function",
         "function": { "name": name, "description": desc,
             "parameters": { "type": "object", "properties": props, "required": req } }
     });
-    json!([
+    let mut defs = vec![
         f("run_command", "Run a shell command in the working directory", json!({"command":{"type":"string"}}), json!(["command"])),
         f("file_read", "Read a text file", json!({"path":{"type":"string"}}), json!(["path"])),
         f("file_list", "List a directory", json!({"path":{"type":"string"}}), json!([])),
         f("file_write", "Write a whole file", json!({"path":{"type":"string"},"content":{"type":"string"}}), json!(["path","content"])),
         f("file_edit", "Replace exact text in a file", json!({"path":{"type":"string"},"find":{"type":"string"},"replace":{"type":"string"}}), json!(["path","find","replace"])),
-    ])
+    ];
+    for t in mcp_tools {
+        defs.push(f(&t.exposed_name(),
+            &format!("[MCP: {}] {}", t.server_name, t.description),
+            t.input_schema.get("properties").cloned().unwrap_or(json!({})),
+            t.input_schema.get("required").cloned().unwrap_or(json!([]))));
+    }
+    json!(defs)
 }
 
 /// Parse tool calls from a model reply: native Ollama tool_calls first,
@@ -438,7 +445,7 @@ fn run_shell(command: &str, cwd: &Path, timeout_s: u64, stop: &AtomicBool) -> To
     }
 }
 
-fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, mode: &str) -> ToolOutcome {
+fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, mode: &str, mcp_clients: &mut [crate::mcp::McpClient], mcp_tools: &[crate::mcp::McpTool]) -> ToolOutcome {
     let arg = |k: &str| call.args.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
     match call.name.as_str() {
         "run_command" => {
@@ -475,8 +482,13 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, 
         "file_write" => match safe_path_mode(cwd, &arg("path"), mode) {
             Ok(p) => {
                 if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
-                match std::fs::write(&p, arg("content")) {
-                    Ok(()) => ToolOutcome { result: format!("wrote {}", p.display()), card: None },
+                let before = std::fs::read_to_string(&p).ok();
+                let content = arg("content");
+                match std::fs::write(&p, &content) {
+                    Ok(()) => ToolOutcome {
+                        result: format!("wrote {}", p.display()),
+                        card: Some(diff_card("write", &p, before.as_deref(), &content)),
+                    },
                     Err(e) => ToolOutcome { result: format!("error writing {}: {e}", p.display()), card: None },
                 }
             }
@@ -487,8 +499,12 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, 
                 let find = arg("find");
                 match std::fs::read_to_string(&p) {
                     Ok(text) if !find.is_empty() && text.contains(&find) => {
-                        match std::fs::write(&p, text.replacen(&find, &arg("replace"), 1)) {
-                            Ok(()) => ToolOutcome { result: format!("edited {}", p.display()), card: None },
+                        let after = text.replacen(&find, &arg("replace"), 1);
+                        match std::fs::write(&p, &after) {
+                            Ok(()) => ToolOutcome {
+                                result: format!("edited {}", p.display()),
+                                card: Some(diff_card("edit", &p, Some(&text), &after)),
+                            },
                             Err(e) => ToolOutcome { result: format!("error writing {}: {e}", p.display()), card: None },
                         }
                     }
@@ -498,8 +514,110 @@ fn execute_tool(call: &ToolCall, cwd: &Path, timeout_s: u64, stop: &AtomicBool, 
             }
             Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
         },
+        other if other.starts_with("mcp__") => {
+            let Some(tool) = mcp_tools.iter().find(|t| t.exposed_name() == other) else {
+                return ToolOutcome { result: format!("error: unknown MCP tool {other}"), card: None };
+            };
+            let (server_id, tool_name, server_name) =
+                (tool.server_id.clone(), tool.name.clone(), tool.server_name.clone());
+            let Some(client) = mcp_clients.iter_mut().find(|c| c.server.id == server_id) else {
+                return ToolOutcome { result: format!("error: MCP server {server_name} is not connected"), card: None };
+            };
+            let started = std::time::Instant::now();
+            match client.call_tool(&tool_name, &call.args, Duration::from_secs(timeout_s.max(30))) {
+                Ok(out) => ToolOutcome {
+                    result: truncate(&out, 20_000),
+                    card: Some(json!({ "role": "cmd",
+                        "command": format!("MCP {server_name}: {tool_name}"),
+                        "code": 0, "ms": started.elapsed().as_millis() as u64,
+                        "output": truncate(&out, 20_000) })),
+                },
+                Err(e) => ToolOutcome { result: format!("error: {e}"), card: None },
+            }
+        }
         other => ToolOutcome { result: format!("error: unknown tool {other}"), card: None },
     }
+}
+
+/// Post-edit diff card (all modes; in Full-Access it appears after the fact
+/// and never blocks). Carries a revert id: the before-content snapshot is
+/// stored under <data_dir>/reverts/ so Revert works even after a restart.
+fn diff_card(op: &str, path: &Path, before: Option<&str>, after: &str) -> Value {
+    let id = format!("rev-{}-{}", now_ms(), path.to_string_lossy().len());
+    let dir = portal_core::paths::data_dir().join("reverts");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(format!("{id}.json")),
+        json!({ "path": path.to_string_lossy(), "before": before }).to_string());
+    json!({ "role": "diff", "op": op, "path": path.to_string_lossy(),
+            "lines": unified_diff_lines(before.unwrap_or(""), after),
+            "state": "applied", "revertId": id })
+}
+
+/// Small LCS unified diff for the card (capped; huge files show head/tail).
+pub fn unified_diff_lines(before: &str, after: &str) -> Vec<Value> {
+    let a: Vec<&str> = before.lines().collect();
+    let b: Vec<&str> = after.lines().collect();
+    if a.len() > 400 || b.len() > 400 {
+        let mut lines: Vec<Value> = a.iter().take(40).map(|l| json!({"t":"-","s":l})).collect();
+        lines.extend(b.iter().take(60).map(|l| json!({"t":"+","s":l})));
+        return lines;
+    }
+    // LCS table
+    let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            dp[i][j] = if a[i] == b[j] { dp[i + 1][j + 1] + 1 } else { dp[i + 1][j].max(dp[i][j + 1]) };
+        }
+    }
+    let mut out: Vec<(char, &str)> = vec![];
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i] == b[j] { out.push((' ', a[i])); i += 1; j += 1; }
+        else if dp[i + 1][j] >= dp[i][j + 1] { out.push(('-', a[i])); i += 1; }
+        else { out.push(('+', b[j])); j += 1; }
+    }
+    while i < a.len() { out.push(('-', a[i])); i += 1; }
+    while j < b.len() { out.push(('+', b[j])); j += 1; }
+    // Keep changed lines plus 2 lines of context.
+    let keep: Vec<bool> = (0..out.len()).map(|k| {
+        out[k].0 != ' ' || (k.saturating_sub(2)..=(k + 2).min(out.len() - 1)).any(|n| out[n].0 != ' ')
+    }).collect();
+    let mut lines = vec![];
+    let mut skipped = false;
+    for (k, (t, s)) in out.iter().enumerate() {
+        if keep[k] {
+            if skipped { lines.push(json!({"t":"@","s":"@@ … @@ "})); skipped = false; }
+            lines.push(json!({"t": t.to_string(), "s": s}));
+        } else { skipped = true; }
+    }
+    if lines.len() > 200 { lines.truncate(200); }
+    lines
+}
+
+/// Revert one agent edit from its diff card (restores before-content, or
+/// deletes the file if the agent created it).
+#[tauri::command]
+pub fn diff_revert(revert_id: String) -> Result<String, String> {
+    let safe: String = revert_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    let file = portal_core::paths::data_dir().join("reverts").join(format!("{safe}.json"));
+    let raw = std::fs::read_to_string(&file).map_err(|_| "revert snapshot is gone (already kept or reverted)".to_string())?;
+    let v: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let path = v.get("path").and_then(|p| p.as_str()).ok_or("bad snapshot")?.to_string();
+    match v.get("before") {
+        Some(Value::String(before)) => {
+            std::fs::write(&path, before).map_err(|e| e.to_string())?;
+        }
+        _ => { let _ = std::fs::remove_file(&path); }
+    }
+    let _ = std::fs::remove_file(&file);
+    Ok(path)
+}
+
+/// Keep one agent edit: drop its revert snapshot.
+#[tauri::command]
+pub fn diff_keep(revert_id: String) -> bool {
+    let safe: String = revert_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    std::fs::remove_file(portal_core::paths::data_dir().join("reverts").join(format!("{safe}.json"))).is_ok()
 }
 
 /// Diff lines for the write/edit approval card.
@@ -522,12 +640,15 @@ fn diff_lines(call: &ToolCall, cwd: &Path) -> Vec<Value> {
 
 fn needs_approval(call: &ToolCall) -> bool {
     matches!(call.name.as_str(), "run_command" | "file_write" | "file_edit")
+        || call.name.starts_with("mcp__")
 }
 
 /// Destructive / network / privilege patterns that always ask in
 /// "Approve for me" mode.
 pub fn is_unsafe(call: &ToolCall) -> bool {
     match call.name.as_str() {
+        // MCP tool capabilities are unknown to us: always ask in Approve mode.
+        name if name.starts_with("mcp__") => true,
         "file_write" | "file_edit" => true,
         "run_command" => {
             let cmd = call.args.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
@@ -536,6 +657,9 @@ pub fn is_unsafe(call: &ToolCall) -> bool {
                 "ftp", "| sh", "|sh", "| bash", "eval ", "exec ", "> /", "truncate", "diskutil",
                 "launchctl", "systemctl", "brew install", "apt", "pip install", "npm install -g"];
             BAD.iter().any(|b| cmd.contains(b)) || cmd.trim_start().starts_with("rm")
+                // D2-10 safety blocklist (portal-core): a match always asks
+                // in Approve mode. Full-Access never reaches this check.
+                || portal_core::safety::is_blocked(&cmd).is_some()
         }
         _ => false,
     }
@@ -558,13 +682,13 @@ pub fn mode_needs_approval(mode: &str, call: &ToolCall) -> bool {
 /// native tool_calls.
 #[allow(clippy::too_many_arguments)]
 fn ollama_round(
-    host: &str, model: &str, ctx: i64, history: &[Value],
+    host: &str, model: &str, ctx: i64, history: &[Value], mcp_tools: &[crate::mcp::McpTool],
     on_event: &Channel<ChatEvent>, stop: &AtomicBool,
 ) -> Result<(String, Vec<Value>), String> {
     let (h, port, _) = parse_host(host);
     let body = json!({
         "model": model, "messages": history, "stream": true,
-        "tools": tool_defs(), "options": { "num_ctx": ctx },
+        "tools": tool_defs(mcp_tools), "options": { "num_ctx": ctx },
     }).to_string();
     let stream = http_request(&h, port, "POST", "/api/chat", Some(&body), Duration::from_secs(600))
         .map_err(|e| format!("Could not reach Ollama at {host} ({e}). Is it running? Settings → Agent & model can install/start it."))?;
@@ -781,7 +905,8 @@ pub fn chat_send(
     chat.updated_at = now_ms();
     write_chat(&chat)?;
 
-    let system = format!("{instructions}{TOOL_PROTOCOL}{}\nWorking directory: {}", access_prompt(&auto_mode), cwd.display());
+    let system = format!("{instructions}{TOOL_PROTOCOL}{}{}\nWorking directory: {}",
+        access_prompt(&auto_mode), crate::skills::skills_prompt(), cwd.display());
     let mut history = vec![json!({ "role": "system", "content": system })];
     for m in &chat.messages {
         let role = match m.get("role").and_then(|r| r.as_str()) {
@@ -819,6 +944,24 @@ pub fn chat_send(
                 let _ = write_chat(&c);
             }
         };
+        // MCP: connect enabled servers for this turn; tools join the loop.
+        let (mut mcp_clients, mcp_tools, mcp_errors) = crate::mcp::connect_enabled(&cwd);
+        for e in &mcp_errors {
+            let _ = on_event.send(ChatEvent::Error { message: format!("MCP: {e}") });
+        }
+        if !mcp_tools.is_empty() {
+            let listing = mcp_tools.iter().map(|t| format!(
+                "- {} (MCP server {}): {} arguments: {}",
+                t.exposed_name(), t.server_name, t.description,
+                t.input_schema.get("properties").cloned().unwrap_or(json!({}))))
+                .collect::<Vec<_>>().join("\n");
+            if let Some(sys) = history.first_mut() {
+                if let Some(content) = sys.get("content").and_then(|c| c.as_str()) {
+                    let updated = format!("{content}\n\nMCP TOOLS — call them with the same ```tool fenced JSON (name + arguments):\n{listing}");
+                    sys["content"] = json!(updated);
+                }
+            }
+        }
         let mut final_reply = String::new();
         let mut nudges = 0usize;
         let mut error: Option<String> = None;
@@ -827,7 +970,7 @@ pub fn chat_send(
             if stop.load(Ordering::SeqCst) { break; }
             let (provider, provider_model) = crate::providers::split_model(&model);
             let round_result = if provider == "ollama" {
-                ollama_round(&host, &model, ctx, &history, &on_event, &stop)
+                ollama_round(&host, &model, ctx, &history, &mcp_tools, &on_event, &stop)
             } else {
                 cloud_round(provider, provider_model, &history, &on_event, &stop)
             };
@@ -861,6 +1004,7 @@ pub fn chat_send(
                 if stop.load(Ordering::SeqCst) { break 'rounds; }
                 let label = match call.name.as_str() {
                     "run_command" => call.args.get("command").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                    name if name.starts_with("mcp__") => format!("{name} {}", call.args),
                     _ => format!("{} {}", call.name, call.args.get("path").and_then(|v| v.as_str()).unwrap_or_default()),
                 };
                 let approved = if !mode_needs_approval(&auto_mode, call)
@@ -870,7 +1014,7 @@ pub fn chat_send(
                     let id = format!("tool-{}-{}-{}", now_ms(), round, label.len());
                     let (tx, rx): (Sender<(bool, bool)>, Receiver<(bool, bool)>) = channel();
                     decisions.lock().unwrap().insert(id.clone(), tx);
-                    let event = if call.name == "run_command" {
+                    let event = if call.name == "run_command" || call.name.starts_with("mcp__") {
                         ChatEvent::Approval { id: id.clone(), kind: "command".into(),
                             command: Some(label.clone()), path: None, lines: None }
                     } else {
@@ -905,7 +1049,7 @@ pub fn chat_send(
                     continue;
                 }
                 let _ = on_event.send(ChatEvent::Running { command: Some(label.clone()) });
-                let outcome = execute_tool(call, &cwd, timeout_s, &stop, &auto_mode);
+                let outcome = execute_tool(call, &cwd, timeout_s, &stop, &auto_mode, &mut mcp_clients, &mcp_tools);
                 let _ = on_event.send(ChatEvent::Running { command: None });
                 if let Some(card) = outcome.card {
                     persist(card.clone());

@@ -9,6 +9,7 @@ import { LogoMark } from './Logo';
 import { FocusRing } from './FocusRing';
 import { useUi } from './uiContext';
 import { corner } from './corners';
+import { McpPanel, SkillsPanel } from './ExtensionsPanel';
 
 /**
  * Appearance prefs. `glass` and `layout` are real Settings keys (Greg's settings_get /
@@ -234,6 +235,8 @@ export function SettingsModal({ open, settings, onClose, onSave, flash, version,
             </label>
             <span className="pt-field-hint">Downloads the .gguf, then imports it into Ollama so it appears in the model selector. Q4_K_M is the usual sweet spot.</span>
           </div>
+          <McpPanel flash={flash} />
+          <SkillsPanel flash={flash} />
           <div className="pt-section">Appearance</div>
           <div className="pt-row3">
             <label>Theme<Ring><select value={d.theme} onChange={(e) => set('theme', e.target.value as Settings['theme'])}>

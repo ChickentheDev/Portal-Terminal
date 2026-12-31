@@ -99,8 +99,10 @@ fn dynamic_extra() -> Vec<(&'static str, String)> {
     );
     // D-03 / D2-07: power word (not a filename like shutdown.md) piped to a shell,
     // wrapper+shell (/bin/sh, env sh, busybox sh, xargs sh -c), at, ssh, or sudo -i/-s.
+    // D2-10: also `/usr/bin/env bash` (path-prefixed wrapper) and `su -c sh`;
+    // but NOT `sh -n` / `bash -n` (syntax check only, executes nothing).
     let pipe_power = format!(
-        r"(?i)(?<![\w.\-])(?:shutdown|reboot|halt|poweroff){WORD_END}[^;\n]*\|\s*(?:{WRAPPERS}{PATH_PREFIX}(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh|at|ssh){WORD_END}|sudo\s+(?:-\S+\s+)*-(?:[a-zA-Z]*[is])\b)"
+        r"(?i)(?<![\w.\-])(?:shutdown|reboot|halt|poweroff){WORD_END}[^;\n]*\|\s*(?:{WRAPPERS}{PATH_PREFIX}(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh|at|ssh){WORD_END}(?!\s+-[a-zA-Z]*n\b)|(?:/[\w.+-]+)*/?env\s+(?:\w+=\S*\s+)*{PATH_PREFIX}(?:(?:ba|z|da|k|fi|c|tc|a|mk|pdk)?sh){WORD_END}(?!\s+-[a-zA-Z]*n\b)|(?:/[\w.+-]+)*/?su\b[^;\n]*\s-c\b|sudo\s+(?:-\S+\s+)*-(?:[a-zA-Z]*[is])\b)"
     );
     let shred = format!(r"(?i){CMD_START}{WRAPPERS}{PATH_PREFIX}shred{WORD_END}");
     vec![("power", power), ("power", pipe_power), ("shred", shred)]
@@ -167,5 +169,14 @@ mod tests {
         assert!(is_blocked("git reset --soft HEAD~1").is_none());
         assert!(is_blocked("curl -s http://x | jq .").is_none());
         assert!(is_blocked("curl -s http://x | shasum").is_none());
+        // D2-10 exact cases + neighbors.
+        assert!(is_blocked("echo reboot | /usr/bin/env bash").is_some());
+        assert!(is_blocked("echo reboot | su -c sh").is_some());
+        assert!(is_blocked("echo reboot | sh -n").is_none());
+        assert!(is_blocked("echo reboot | bash -n").is_none());
+        assert!(is_blocked("echo reboot | env bash").is_some());
+        assert!(is_blocked("echo shutdown | /bin/su root -c bash").is_some());
+        assert!(is_blocked("echo reboot | /usr/bin/env FOO=1 sh").is_some());
+        assert!(is_blocked("echo hi | sh -n").is_none());
     }
 }

@@ -84,3 +84,6 @@ BLOCKED echo reboot | xargs sh -c
 BLOCKED echo poweroff | sudo -i
 BLOCKED echo reboot | ssh host
 allowed cat shutdown.md | sh -n
+BLOCKED echo reboot | /usr/bin/env bash
+BLOCKED echo reboot | su -c sh
+allowed echo reboot | sh -n

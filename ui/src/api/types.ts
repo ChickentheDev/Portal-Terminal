@@ -191,7 +191,9 @@ export interface DiffLine { t: DiffLineKind; s: string }
 export type ChatMessage =
   | { role: 'user'; text: string; context?: string }
   | { role: 'ai'; text: string; code?: string; working?: boolean; thinking?: string }
-  | { role: 'cmd'; command: string; code: number | null; ms: number; output?: string };
+  | { role: 'cmd'; command: string; code: number | null; ms: number; output?: string }
+  /** Post-edit diff card (all modes) with per-file revert. */
+  | { role: 'diff'; op: 'write' | 'edit'; path: string; lines: DiffLine[]; state: 'applied' | 'reverted' | 'kept'; revertId?: string };
 
 /** Events on the `chat_send` Channel, in stream order. */
 export type ChatEvent =

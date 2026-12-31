@@ -4,7 +4,7 @@
 // settings_get, app_info. Chats/agent/approvals/git run on the mock in chatApi.ts until dev2-dev4,
 // file tree + git (dev3). Settings save through Greg's settings_set (mock: localStorage).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, writeClipboardText, type AutoMode, type ChatAttachment, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
+import { DEFAULT_SETTINGS, autoGet, autoSet, chatSend, chatStop, chatsCreate, chatsDelete, chatsGet, chatsList, chatsRename, filesList, getAppInfo, getSession, gitStatus, setSession, toolDecide, diffKeep, diffRevert, writeClipboardText, type AutoMode, type ChatAttachment, type ChatEvent, type ChatMessage, type ChatSummary, type GitStatus, getSettings, inTauri, setSettings as saveSettings, setZoom, type AppInfo, type Settings } from '../api';
 import { isSoftwareGl, setHardwareGlHint, type RendererKind } from '../terminal/xterm';
 import { Splash } from './Logo';
 import { SquircleDom } from './SquircleDom';
@@ -414,8 +414,17 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     }).catch(() => {});
   }, [settings.startDir]);
 
+  const prevTabCount = useRef(0);
   useEffect(() => {
     if (!tabs.length) return;
+    // D2-11: a newly opened tab must survive closing the window right away —
+    // persist immediately when the tab count grows, debounce everything else.
+    if (tabs.length > prevTabCount.current) {
+      prevTabCount.current = tabs.length;
+      void persistSession();
+      return;
+    }
+    prevTabCount.current = tabs.length;
     const t = window.setTimeout(() => { void persistSession(); }, 400);
     return () => window.clearTimeout(t);
   }, [tabs, active, sessionDirty, persistSession]);
@@ -525,6 +534,18 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
     if (!m || (m.role !== 'approval' && m.role !== 'diff')) return;
     setMessages((ms) => ms.map((x) => (x.id === id && (x.role === 'approval' || x.role === 'diff') ? { ...x, state: d } : x)));
     if (m.callId) void toolDecide({ id: m.callId, decision: d === 'denied' ? 'deny' : 'approve', ...(d === 'always' ? { remember: true } : null) }).catch(() => {});
+  };
+  // Post-edit diff card: Keep drops the revert snapshot, Revert restores the file.
+  const diffAction = (id: number, action: 'revert' | 'keep') => {
+    const m = messages.find((x) => x.id === id);
+    if (!m || m.role !== 'diff' || !m.revertId) return;
+    const run = action === 'revert' ? diffRevert(m.revertId) : diffKeep(m.revertId);
+    void run.then(() => {
+      setMessages((ms) => ms.map((x) => (x.id === id && x.role === 'diff'
+        ? { ...x, state: action === 'revert' ? 'reverted' as const : 'kept' as const } : x)));
+      flash(action === 'revert' ? 'File reverted' : 'Change kept');
+      refreshFiles();
+    }).catch((e) => flash(String(e)));
   };
   const copyChat = () => { void writeClipboardText(chatMarkdown()).catch(() => {}); flash('Chat copied'); };
   const askAi = (text: string) => {
@@ -690,7 +711,7 @@ function Shell(props: PortalShellProps & { settings: Settings; info: AppInfo | n
             <div className="pt-chat-wrap" style={{ [axis]: chatH, [sideBySide ? 'marginLeft' : 'marginBottom']: termHS > 1 && chatH > 1 ? GAP : 0 }}>
               {chatH > 4 && (
                 <ChatPanel ref={inputRef} messages={messages} working={working} draft={draft} setDraft={setDraft} onSend={send} onStop={stop}
-                  onSendToTerminal={sendToTerminal} onDecide={decide} snippets={settings.snippets ?? []} reveal={chatReveal}
+                  onSendToTerminal={sendToTerminal} onDecide={decide} onDiffAction={diffAction} snippets={settings.snippets ?? []} reveal={chatReveal}
                   accessMode={accessMode} onAccessMode={changeAccess} model={settings.model} models={modelGroups(models, keyStatus)} onModel={changeModel} />
               )}
             </div>

@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassPanel } from '../glass';
 import { useUi } from './uiContext';
 import type { ChatMsg, Decision } from './preview';
-import { modelLabel, type AutoMode, type ChatAttachment, type ModelGroup, type Snippet } from '../api';
+import { modelLabel, skillsList, type AutoMode, type ChatAttachment, type ModelGroup, type Skill, type Snippet } from '../api';
 import { ChatCard } from './ChatCards';
 import { corner } from './corners';
 
@@ -36,7 +36,8 @@ interface Props {
   onModel: (m: string) => void;
   onStop: () => void;
   onSendToTerminal: (cmd: string) => void;
-  onDecide: (id: number, d: Exclude<Decision, 'pending'>) => void;
+  onDecide: (id: number, d: Exclude<Decision, 'pending' | 'applied' | 'reverted' | 'kept'>) => void;
+  onDiffAction?: (id: number, action: 'revert' | 'keep') => void;
   snippets: Snippet[];
   /** 0..1 while the panel animates open/closed */
   reveal: number;
@@ -71,10 +72,13 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
   ];
   // Slash popup (v0.3.9): opens while the draft is a lone "/word".
   const slashQ = /^\/([\w-]*)$/.exec(p.draft)?.[1];
+  const [skills, setSkills] = useState<Skill[]>([]);
+  useEffect(() => { skillsList().then((all) => setSkills(all.filter((s) => s.enabled))).catch(() => {}); }, [slashQ != null]);
   const items = useMemo(() => slashQ == null ? [] : [
-    ...SLASH.map((c) => ({ ...c, builtin: true })),
-    ...p.snippets.map((s) => ({ name: s.name, description: s.prompt.slice(0, 80), builtin: false })),
-  ].filter((c) => c.name.toLowerCase().startsWith(slashQ.toLowerCase())), [slashQ, p.snippets]);
+    ...SLASH.map((c) => ({ ...c, builtin: true, note: '' })),
+    ...skills.map((s) => ({ name: s.name, description: s.description.slice(0, 80), builtin: false, note: 'skill' })),
+    ...p.snippets.map((s) => ({ name: s.name, description: s.prompt.slice(0, 80), builtin: false, note: 'your command' })),
+  ].filter((c) => c.name.toLowerCase().startsWith(slashQ.toLowerCase())), [slashQ, p.snippets, skills]);
   const [sel, setSel] = useState(0);
   const [dismissed, setDismissed] = useState('');
   const popup = items.length > 0 && dismissed !== p.draft;
@@ -101,7 +105,7 @@ export const ChatPanel = forwardRef<HTMLTextAreaElement, Props>(function ChatPan
             {items.map((c, i) => (
               <div key={c.name} role="option" aria-selected={i === sel} className={`pt-slash-item ${i === sel ? 'sel' : ''}`}
                 onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); accept(c.name); }}>
-                <span className="pt-slash-name">/{c.name}</span><span className="pt-slash-desc">{c.description}</span>{!c.builtin && <span className="pt-note">your command</span>}
+                <span className="pt-slash-name">/{c.name}</span><span className="pt-slash-desc">{c.description}</span>{c.note && <span className="pt-note">{c.note}</span>}
               </div>
             ))}
             <div className="pt-palette-hint">↑↓ choose · Tab or Enter insert · Esc close</div>
