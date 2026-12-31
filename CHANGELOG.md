@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Token-saving skills in the library (Sam, 2026-12-31):** Caveman (terse answer-first replies), Context Compression (handoff summaries for long chats), Repo Distiller (compact repo map, read only what matches), and Token-Efficient Workflow (read less, minimal-diff edits) join the skills library under Efficiency — 31 entries total. Post-v0.5.0 main change for the 0.5 line; ships in the next release.
+
 ## v0.5.0 — 2026-12-31
 
 ### Added

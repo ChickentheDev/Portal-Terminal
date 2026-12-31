@@ -203,6 +203,18 @@ pub fn catalog() -> Vec<SkillCatalogEntry> {
         entry("composition-patterns", "Composition Patterns",
             "React component composition patterns that scale.",
             "Development", "vercel-labs/agent-skills", "skills/composition-patterns/SKILL.md"),
+        entry("caveman", "Caveman",
+            "Terse, answer-first replies with filler cut and every technical fact kept — fewer output tokens.",
+            "Efficiency", "juliusbrussee/caveman", "skills/caveman/SKILL.md"),
+        entry("context-compression", "Context Compression",
+            "Compress long chats into a handoff summary that preserves decisions, files and next steps.",
+            "Efficiency", "muratcankoylan/Agent-Skills-for-Context-Engineering", "skills/context-compression/SKILL.md"),
+        entry("repo-distiller", "Repo Distiller",
+            "Distill a repo into a compact map agents read first, opening only files that match the task.",
+            "Efficiency", "yan-vidal/Substrato", "skills/repo-distiller/SKILL.md"),
+        entry("token-efficient-workflow", "Token-Efficient Workflow",
+            "Read less, search narrowly, minimal-diff edits and short outputs — less token waste, same correctness.",
+            "Efficiency", "Creativebrook/codex-token-optimizer-kit", "codex-home/skills/token-efficient-workflow/SKILL.md"),
     ]
 }
 
